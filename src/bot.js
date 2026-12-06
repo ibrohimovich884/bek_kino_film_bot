@@ -106,7 +106,7 @@ async function publishCatalog(contentId) {
   const qualities=[...new Set(v.rows.map(x=>x.quality))].join(', ');
   const caption=[`🎬 ${c.title}`,c.year ? `📅 ${c.year}` : null,
     `🏷 ${c.categories.join(', ')}`,`🌐 ${langs || 'Video tayyorlanmoqda'}`,
-    qualities ? `🎞 ${qualities}` : null,`🔢 Kod: ${c.code}`].filter(Boolean).join('\n');
+    qualities ? `🎞 ${qualities}` : null,variants ? `📦 Hajmi:\\n${variants}` : null,`🔢 Kod: ${c.code}`].filter(Boolean).join('\n');
   const username=config.botUsername || bot.botInfo?.username || '';
   const extra=username ? Markup.inlineKeyboard([[Markup.button.url('🤖 Botda ochish',`https://t.me/${username}?start=${c.code}`)]]) : {};
   if (c.public_message_id) {
