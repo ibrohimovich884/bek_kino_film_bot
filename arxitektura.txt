@@ -1,0 +1,355 @@
+BEK_KINO_FILM — TELEGRAM KINO BOT
+ARXITEKTURA VA TEXNIK TALABLAR
+================================
+
+Hujjat holati: muhokamada kelishilgan talablar asosidagi dastlabki arxitektura
+Loyiha: BEK_KINO_FILM
+Asosiy til: o'zbekcha
+Backend: Node.js
+Telegram kutubxonasi: Telegraf
+Ma'lumotlar bazasi: PostgreSQL (Neon)
+Video saqlash: Telegram yopiq kanal
+Katalog/reklama: Telegram ochiq kanal
+
+MUHIM ESLATMA
+-------------
+Bot faqat tarqatish huquqi mavjud bo'lgan video va materiallar bilan ishlatiladi.
+Telegram kanalidagi video fayllar bot serveriga qayta yuklanmaydi. Bot xabar
+identifikatorlari orqali Telegram'dagi mavjud xabarni foydalanuvchiga nusxalaydi.
+
+1. LOYIHANING MAQSADI
+---------------------
+BEK_KINO_FILM — foydalanuvchi kino kodini yuborganda, yagona majburiy kanalga
+obunasi tekshiriladigan va obuna mavjud bo'lsa, mos kinoni Telegram yopiq
+kanalidan copyMessage orqali yuboradigan bot.
+
+Tizim uchta asosiy qismdan iborat:
+1) Telegram bot — foydalanuvchi va admin bilan muloqot.
+2) Yopiq Telegram kanal — video fayllarning asosiy arxivi.
+3) Ochiq Telegram kanal — poster va kino haqidagi e'lonlar/katalog postlari.
+
+PostgreSQL kino ma'lumotlari, qoralamalar, kanal xabarlari va foydalanuvchi
+statistikasini saqlaydi.
+
+2. TELEGRAM KANALLARI VA BOT HUQUQLARI
+--------------------------------------
+A) Yopiq kino arxivi:
+- Kinolar shu kanalga admin tomonidan joylanadi.
+- Bot kanal a'zosi va kanal postlarini ko'ra oladigan administrator bo'lishi kerak.
+- Har bir kino videosi kanalga yuborilganda caption ichiga faqat kino kodi yoziladi.
+  Misol: 1025
+- Bot kanal postini oladi, caption'dan kodni ajratadi va mos qoralama bilan bog'laydi.
+- Bot video faylni o'z serveriga yuklab olmaydi.
+- Keyinchalik foydalanuvchiga yuborishda copyMessage ishlatiladi.
+
+B) Ochiq katalog kanali:
+- Bot kanalga post yubora oladigan administrator bo'lishi kerak.
+- Kino tayyor holatga o'tgach, bot poster va metadata bilan post chiqaradi.
+- Postda kino nomi, yil, janr, til, sifat, davomiylik, kino kodi va botga o'tish
+'tugmasi bo'ladi.
+- Ochiq kanal postining chat_id va message_id qiymatlari bazada saqlanadi.
+- Hozirgi talab bo'yicha kino ma'lumotlari o'chirilsa ham ochiq kanal posti
+automatik o'chirilmaydi. O'chirish funksiyasi keyingi bosqichda ko'rib chiqiladi.
+
+C) Majburiy obuna kanali:
+- Foydalanish uchun bitta kanalga obuna bo'lish talab qilinadi.
+- Bot ushbu kanalda administrator bo'lishi kerak, shunda getChatMember orqali
+foydalanuvchining a'zolik holatini tekshira oladi.
+- Obuna bo'lmagan foydalanuvchiga kanalga o'tish tugmasi va "Obunani tekshirish"
+tugmasi ko'rsatiladi.
+- Hozircha bitta kanal; kelajakda bir nechta kanalga kengaytirish mumkin.
+
+Eslatma: uchta kanal alohida vazifani bajarishi mumkin. Ochiq katalog kanali va
+majburiy obuna kanali bitta kanal bo'lishi shart emas.
+
+3. KINO ID VA KINO KODI
+-----------------------
+Database ID:
+- Har bir kino uchun 6 xonali tasodifiy raqam.
+- Diapazon: 100000–999999.
+- Takrorlanmasligi bazadagi UNIQUE cheklovi bilan kafolatlanadi.
+- ID ichki identifikator; foydalanuvchi qidiruvi uchun emas.
+
+Kino kodi:
+- Admin qo'lda kiritadi.
+- Faqat 1 dan 8 tagacha raqamdan iborat bo'ladi.
+- Masalan: 7, 1025, 0012, 12345678.
+- Kod takrorlanmasligi kerak (UNIQUE).
+- Admin xohlasa bitta tugma bilan 4 xonali tasodifiy kod yaratadi.
+- Tasodifiy kod band bo'lsa, boshqa kod generatsiya qilinadi.
+- Bot kodni saqlashdan oldin admin tasdig'ini so'raydi.
+- Kod PostgreSQL'da VARCHAR(8) ko'rinishida saqlanadi; INTEGER ishlatilmaydi,
+  chunki 0012 kabi boshida nol bo'lgan kodlar saqlanishi kerak.
+
+4. ADMIN KINO QO'SHISH JARAYONI
+-------------------------------
+Faqat loyiha egasi/admin boshqaradi. Admin Telegram ID orqali aniqlanadi;
+admin ID maxfiy konfiguratsiyada saqlanadi.
+
+Tavsiya etilgan /add oqimi:
+1) Admin /add buyrug'ini yuboradi.
+2) Bot poster rasmini so'raydi.
+3) Bot kino nomini so'raydi.
+4) Bot kino kodini so'raydi:
+   - admin kodni qo'lda yuborishi mumkin;
+   - yoki "4 xonali random kod" tugmasini bosadi.
+5) Bot kodni tekshiradi (1–8 raqam, unique).
+6) Bot kodni admin'ga ko'rsatib tasdiqlashni so'raydi.
+7) Admin tasdiqlagach, kod va ma'lumotlar qoralama sifatida bazaga yoziladi.
+8) Bot qolgan ma'lumotlarni so'raydi: yil, janr, til, video sifati, davomiylik,
+   davlat va tavsif (kerakli maydonlar admin bilan yakuniy kelishiladi).
+9) Bot "Qoralama saqlandi. Videoni yopiq kanalga keyinroq joylashingiz mumkin"
+deb xabar beradi.
+
+Poster botga yuboriladi va Telegram file_id saqlanadi. Bot posterning o'zini
+serverda saqlashi shart emas.
+
+5. KECHIKTIRILGAN VIDEO BOG'LASH (DRAFT)
+---------------------------------------
+Asosiy talab: admin ma'lumotlarni bugun kiritib, videoni ertaga yoki undan keyin
+yopiq kanalga joylasa ham bot qoralamani topishi kerak.
+
+Ishlash tartibi:
+- /add jarayonida qoralama PostgreSQL'ga yoziladi.
+- Qoralama bot qayta ishga tushganda ham saqlanib qoladi.
+- Admin videoni yopiq kanalga joylaydi.
+- Video caption'iga kino kodini yozadi. Tavsiya etilgan format: faqat kod, masalan
+  "1025".
+- Bot kanal postidan caption'ni o'qiydi.
+- Kod bo'yicha statusi video_kutilmoqda bo'lgan qoralamani topadi.
+- Topilsa, source_chat_id va source_message_id saqlanadi.
+- Kino statusi tayyor holatga o'tadi.
+- Bot ochiq kanalga poster va kino metadata'sini chiqaradi.
+- Ochiq kanal postining chat_id va message_id qiymatlari saqlanadi.
+- Shundan so'ng kino foydalanuvchilar uchun qidiruvda mavjud bo'ladi.
+
+Xatolik holatlari:
+- Caption bo'sh yoki noto'g'ri formatda bo'lsa, bot admin'ga xabar beradi.
+- Kodga mos qoralama topilmasa, video hech qaysi kino bilan bog'lanmaydi.
+- Kod allaqachon bog'langan kino uchun ishlatilgan bo'lsa, takroriy bog'lash
+  rad etiladi va admin ogohlantiriladi.
+- Kod bo'yicha bir nechta qoralama topilishi mumkin emas; bazada unique kod bor.
+- Bot kanal postlarini qabul qilishi uchun doimiy ishlaydigan hostingda ishga
+tushirilishi kerak. Telegram bot update'lari cheksiz muddat saqlanmaydi; shu
+sabab botni uzoq vaqt o'chirib qo'ymaslik kerak.
+- Video yuklash internet uzilishi sabab to'xtasa, qoralama bazada qoladi.
+  Video kanalga muvaffaqiyatli yuborilgach, bot kelgan kanal xabarini bog'laydi.
+
+6. FOYDALANUVCHI TOMONI
+-----------------------
+/start:
+- Bot bilan tanishuv va menyu.
+- Kino kodini yuborish bo'yicha ko'rsatma.
+
+Kino qidirish:
+- Birinchi versiyada faqat kod orqali qidirish.
+- Kino nomi orqali qidirish keyingi versiyada qo'shiladi.
+- Kod topilsa, avval majburiy obuna tekshiriladi.
+- Obuna bo'lmasa, foydalanuvchi kanalga yo'naltiriladi va obunani qayta tekshira oladi.
+- Obuna mavjud bo'lsa, bot yopiq kanal xabarini copyMessage orqali foydalanuvchiga
+nusxalaydi.
+- Copy usuli kanal postini forward qilishdan farq qiladi: odatda manba kanal
+forward sarlavhasi ko'rsatilmaydi.
+- Kino topilmasa, foydalanuvchiga tushunarli xabar yuboriladi.
+
+Buyruqlar:
+- /start — botni ishga tushirish.
+- /search — kino kodini yuborish bo'yicha ko'rsatma.
+- /new — keyinchalik yangi kinolar ro'yxati yoki ochiq kanalga yo'naltirish.
+- /help — yordam.
+
+7. OCHIQ KANAL POSTI
+--------------------
+Kino tayyor bo'lganda bot poster bilan post chiqaradi.
+
+Tavsiya etilgan post maydonlari:
+- YANGI KINO (yangi reliz bo'lsa)
+- Kino nomi
+- Davlat
+- Chiqarilgan yil
+- Janr
+- Til
+- Sifat (masalan 480p, 720p, 1080p; "480fps" emas)
+- Davomiylik
+- Kino kodi
+- Botga o'tish / kinoni olish tugmasi
+
+Post matni admin kiritgan ma'lumotlardan avtomatik tuziladi.
+Poster file_id Telegram'da saqlanadi va sendPhoto orqali ishlatiladi.
+Ochiq kanal posti yaratilgach uning message_id bazaga yoziladi.
+Kelajakda postni tahrirlash imkoniyati qo'shilishi mumkin.
+
+8. MA'LUMOTLAR BAZASI (DRAFT SCHEMA)
+-----------------------------------
+films:
+- id                 INTEGER, 6 xonali tasodifiy ID, UNIQUE
+- code               VARCHAR(8), faqat raqam, UNIQUE
+- title              TEXT
+- poster_file_id     TEXT
+- year               SMALLINT
+- country            TEXT, nullable
+- genres             TEXT yoki alohida bog'langan janr jadvali
+- language           TEXT
+- quality            TEXT
+- duration_minutes   INTEGER
+- description        TEXT, nullable
+- source_chat_id     BIGINT, nullable
+- source_message_id  BIGINT, nullable
+- public_chat_id     BIGINT, nullable
+- public_message_id  BIGINT, nullable
+- status             TEXT / ENUM
+- created_at         TIMESTAMPTZ
+- updated_at         TIMESTAMPTZ
+
+Statuslar:
+- draft — admin ma'lumot kiritmoqda.
+- awaiting_video — ma'lumotlar tasdiqlangan, yopiq kanalda video kutilmoqda.
+- published — video bog'langan va ochiq kanal posti chiqarilgan.
+- error — avtomatik jarayonda xatolik bo'lgan, admin ko'rib chiqishi kerak.
+
+users:
+- id                 BIGINT yoki SERIAL
+- telegram_user_id   BIGINT, UNIQUE
+- first_name         TEXT, nullable
+- username           TEXT, nullable
+- first_seen_at      TIMESTAMPTZ
+- last_seen_at       TIMESTAMPTZ
+
+search_logs (ixtiyoriy, statistikaga kerak):
+- id                 BIGSERIAL
+- telegram_user_id   BIGINT
+- film_id            INTEGER, nullable
+- searched_code      VARCHAR(8)
+- found              BOOLEAN
+- created_at         TIMESTAMPTZ
+
+settings / channels:
+- key                TEXT, UNIQUE
+- value              TEXT
+Yoki alohida channels jadvali:
+- purpose            TEXT (private_archive, public_catalog, required_subscription)
+- chat_id            BIGINT
+- username           TEXT, nullable
+- invite_link        TEXT, nullable
+- is_active          BOOLEAN
+
+admins:
+- telegram_user_id   BIGINT, PRIMARY KEY
+- role               TEXT
+- created_at         TIMESTAMPTZ
+
+Izoh:
+- Kino ID uchun 6 xonali random generator collision'ni tekshiradi; UNIQUE
+  cheklov yakuniy himoya bo'ladi.
+- Kino kodi uchun ham UNIQUE constraint majburiy.
+- Telegram chat_id va user_id qiymatlari BIGINT bo'lishi kerak.
+- Kino kodi matn sifatida saqlanadi, boshidagi nollar yo'qolmaydi.
+
+9. ADMIN BUYRUQLARI VA BOSHQARUV
+--------------------------------
+Birinchi versiya:
+- /add — kino qoralamasini yaratish.
+- /cancel — joriy /add jarayonini bekor qilish.
+- /stats — asosiy statistika.
+- /help — admin yordami.
+
+Admin statistikasi:
+- jami kinolar;
+- video kutilayotgan qoralamalar;
+- tayyor/published kinolar;
+- jami foydalanuvchilar;
+- bugungi yangi foydalanuvchilar;
+- bugungi qidiruvlar.
+
+Kino tahrirlash va o'chirish hozirgi birinchi versiya uchun majburiy emas.
+Keyingi versiyada qo'shiladi.
+Kino o'chirilganda ochiq kanal postini avtomatik o'chirish hozircha qilinmaydi.
+
+10. TEXNOLOGIYALAR VA LOYIHA TUZILMASI
+--------------------------------------
+- Node.js
+- Telegraf
+- PostgreSQL (Neon)
+- dotenv
+- pg (PostgreSQL driver)
+- Logging kutubxonasi (masalan pino)
+- Hosting: bot doimiy ishlaydigan Node.js hosting
+
+Tavsiya etilgan papka tuzilmasi:
+
+BEK_KINO_FILM/
+  src/
+    bot.js
+    config/
+      env.js
+    handlers/
+      start.handler.js
+      user.handler.js
+      admin.handler.js
+      channel.handler.js
+    services/
+      film.service.js
+      subscription.service.js
+      channel.service.js
+      stats.service.js
+    repositories/
+      film.repository.js
+      user.repository.js
+    keyboards/
+      user.keyboard.js
+      admin.keyboard.js
+    middlewares/
+      admin.middleware.js
+      subscription.middleware.js
+    database/
+      pool.js
+      migrations/
+        001_initial_schema.sql
+    utils/
+      code.js
+      logger.js
+  .env.example
+  .gitignore
+  package.json
+  arxitektura.txt
+  README.md
+
+11. XAVFSIZLIK
+--------------
+- BOT_TOKEN va DATABASE_URL faqat .env / hosting environment variables'da bo'ladi.
+- .env GitHub'ga hech qachon yuborilmaydi.
+- .env.example ichida faqat placeholder qiymatlar bo'ladi.
+- Admin huquqi Telegram user ID bilan tekshiriladi.
+- Foydalanuvchi admin buyruqlarini ishlata olmaydi.
+- Kanal ID'lari va invite linklar konfiguratsiyada saqlanadi.
+- SQL so'rovlari parametrli query orqali bajariladi.
+- Kod va ID qiymatlarida database unique constraint ishlatiladi.
+- Faqat ruxsat bilan tarqatiladigan kontent qo'shiladi.
+
+12. BOSQICHMA-BOSQICH ISHLAB CHIQISH REJASI
+-------------------------------------------
+1-bosqich: GitHub repository va loyiha skeleti.
+2-bosqich: PostgreSQL ulash, migratsiya va konfiguratsiya.
+3-bosqich: /start, /help va admin tekshiruvi.
+4-bosqich: /add wizard, poster, metadata, kod yaratish/tasdiqlash.
+5-bosqich: Yopiq kanaldan video postlarini aniqlash va draft bilan bog'lash.
+6-bosqich: Ochiq kanalga avtomatik poster + metadata posti.
+7-bosqich: Majburiy obuna tekshiruvi.
+8-bosqich: Kino kodini qidirish va copyMessage.
+9-bosqich: /stats va sinovlar.
+10-bosqich: Keyingi versiya — nom bilan qidirish, tahrirlash, o'chirish,
+            qo'shimcha admin imkoniyatlari va kengaytirilgan statistika.
+
+13. HALI ANIQLASHTIRILADIGAN SOZLAMALAR
+---------------------------------------
+Kod yozishdan oldin quyidagilar kerak bo'ladi:
+- GitHub repository nomi va unga ulanish ruxsati.
+- Yopiq kino arxivi kanalining chat_id.
+- Ochiq katalog kanalining chat_id.
+- Majburiy obuna kanalining chat_id va invite linki.
+- Bot tokeni (faqat .env yoki hosting secrets orqali; chatga yuborilmaydi).
+- Admin Telegram user ID.
+- Kino metadata maydonlarining yakuniy ro'yxati.
+- Hosting tanlovi.
+
+Hujjat yakuni.
