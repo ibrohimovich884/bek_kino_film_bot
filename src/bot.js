@@ -338,12 +338,12 @@ async function channelDiagnostics() {
       lines.push(`❌ ${label}: tekshirib bo‘lmadi — ${error.description || error.message}`);
     }
   }
-  return lines.join('\\n');
+  return lines.join('\n');
 }
 
 bot.command('checkchannels',async ctx=>{
   if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
-  return ctx.reply('🔎 Kanal sozlamalari:\\n' + await channelDiagnostics());
+  return ctx.reply('🔎 Kanal sozlamalari:\n' + await channelDiagnostics());
 });
 
 bot.command('stats',async ctx=>{
@@ -400,7 +400,7 @@ bot.catch((error,ctx)=>{
     }
     await bot.launch({ allowedUpdates: ['message','callback_query','channel_post'] });
     console.log('BEK_KINO_FILM bot ishga tushdi.');
-    console.log('Kanal diagnostikasi:\\n' + await channelDiagnostics());
+    console.log('Kanal diagnostikasi:\n' + await channelDiagnostics());
   } catch(e) { console.error('Startup error:',e); process.exit(1); }
 })();
 process.once('SIGINT',()=>bot.stop('SIGINT'));
