@@ -44,6 +44,8 @@ CREATE TABLE IF NOT EXISTS media_variants (
   quality TEXT NOT NULL,
   source_chat_id BIGINT,
   source_message_id BIGINT,
+  file_size_bytes BIGINT,
+  file_size_mb NUMERIC(12,2),
   status TEXT NOT NULL DEFAULT 'awaiting_video'
     CHECK (status IN ('draft','awaiting_video','available','error')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -84,3 +86,7 @@ CREATE INDEX IF NOT EXISTS idx_contents_code ON contents(code);
 CREATE INDEX IF NOT EXISTS idx_units_content ON content_units(content_id, sort_order);
 CREATE INDEX IF NOT EXISTS idx_variants_unit ON media_variants(content_unit_id, status);
 CREATE INDEX IF NOT EXISTS idx_search_logs_created ON search_logs(created_at);
+
+-- Mavjud bazalar uchun xavfsiz migratsiya
+ALTER TABLE media_variants ADD COLUMN IF NOT EXISTS file_size_bytes BIGINT;
+ALTER TABLE media_variants ADD COLUMN IF NOT EXISTS file_size_mb NUMERIC(12,2);
