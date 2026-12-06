@@ -258,10 +258,17 @@ bot.command('confirm',async ctx=>{
          ON CONFLICT (name) DO UPDATE SET name=EXCLUDED.name RETURNING id`,[name,slugify(name)]);
       await client.query('INSERT INTO content_categories (content_id,category_id) VALUES ($1,$2) ON CONFLICT DO NOTHING',[id,cat.rows[0].id]);
     }
-    if (d.type==='movie') await client.query("INSERT INTO content_units (content_id,unit_type,sort_order) VALUES ($1,'movie_main',1)",[id]);
+    let unitId = null;
+    if (d.type==='movie') {
+      const unit = await client.query("INSERT INTO content_units (content_id,unit_type,sort_order) VALUES ($1,'movie_main',1) RETURNING id",[id]);
+      unitId = unit.rows[0].id;
+    }
     await client.query('DELETE FROM admin_sessions WHERE telegram_user_id=$1',[ctx.from.id]);
     await client.query('COMMIT');
-    return ctx.reply(`✅ Kontent yaratildi. Kod: ${d.code}\n${d.type==='movie'?'Video qo‘shish uchun /addvariant '+d.code+' UNIT_ID Uzbek 720p buyrug‘ini ishlating.':'Serialga epizod qo‘shish uchun /addunit buyrug‘idan foydalaning.'}`);
+    const nextStep = d.type==='movie'
+      ? `Video qo‘shish: /addvariant ${d.code} ${unitId} Uzbek 720p`
+      : `Serialga epizod qo‘shish: /addunit ${d.code} episode 1 1`;
+    return ctx.reply(`✅ Kontent yaratildi. Kod: ${d.code}\n${nextStep}`);
   } catch(e) {
     await client.query('ROLLBACK'); console.error(e); return ctx.reply('Saqlashda xatolik: '+e.message);
   } finally { client.release(); }
