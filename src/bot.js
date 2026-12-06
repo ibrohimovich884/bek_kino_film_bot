@@ -78,10 +78,9 @@ async function showVariants(ctx,unitId) {
 }
 async function search(ctx,value) {
   const q=String(value || '').trim();
-  if (!q) return ctx.reply('Kino kodini yoki nomini yuboring.');
-  const r=/^\d{1,8}$/.test(q)
-    ? await pool.query("SELECT id,title,code FROM contents WHERE code=$1 AND status='active'",[q])
-    : await pool.query("SELECT id,title,code FROM contents WHERE title ILIKE $1 AND status='active' ORDER BY title LIMIT 15",[`%${q}%`]);
+  if (!q) return ctx.reply('Kino kodini yuboring.');
+  if (!/^\d{1,8}$/.test(q)) return ctx.reply('🔢 Qidiruv faqat kino kodi orqali ishlaydi. Kino kodini yuboring.');
+  const r=await pool.query("SELECT id,title,code FROM contents WHERE code=$1 AND status='active'",[q]);
   await pool.query('INSERT INTO search_logs (telegram_user_id,content_id,searched_value,found) VALUES ($1,$2,$3,$4)',
     [ctx.from.id,r.rows[0]?.id || null,q,r.rowCount>0]);
   if (!r.rowCount) return ctx.reply('😕 Hech narsa topilmadi.');
@@ -124,10 +123,10 @@ bot.start(async ctx=>{
     if (!(await checkSubscription(ctx))) return;
     return search(ctx,ctx.startPayload);
   }
-  return ctx.reply('🎬 <b>BEK KINO FILM</b> botiga xush kelibsiz!\nKino kodini yoki nomini yuboring.\n/categories — kategoriyalar', {parse_mode:'HTML'});
+  return ctx.reply('🎬 <b>BEK KINO FILM</b> botiga xush kelibsiz!\nKino kodini yuboring.\n/categories — kategoriyalar', {parse_mode:'HTML'});
 });
-bot.command('help',ctx=>ctx.reply('Yordam:\n• Kino kodini yoki nomini yuboring\n• /categories — kategoriyalar\n• /new — yangi kontent'));
-bot.command('search',ctx=>ctx.reply('Kino kodini yoki nomini yuboring.'));
+bot.command('help',ctx=>ctx.reply('Yordam:\n• Kino kodini yuboring\n• /categories — kategoriyalar\n• /new — yangi kontent'));
+bot.command('search',ctx=>ctx.reply('Kino kodini yuboring. Qidiruv faqat kod orqali ishlaydi.'));
 bot.command('categories',async ctx=>{
   if (!(await checkSubscription(ctx))) return;
   const r=await pool.query('SELECT id,name FROM categories ORDER BY name');
