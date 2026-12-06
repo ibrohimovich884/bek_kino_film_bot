@@ -15,6 +15,15 @@ Node.js + Telegraf + PostgreSQL asosidagi kino/serial Telegram bot.
 9. Majburiy obuna kanalida botga administrator huquqini bering (obunani tekshirish uchun).
 10. `npm start` bilan ishga tushiring.
 
+## Render (bepul Web Service)
+
+- Service type: **Web Service**.
+- Build Command: `npm install`.
+- Start Command: `npm start`.
+- Environment: yuqoridagi `.env.example` dagi barcha kerakli qiymatlarni Render Environment Variables bo'limiga kiriting.
+- Bot HTTP serverni `0.0.0.0` manzilida Render bergan `PORT` orqali ochadi. Tekshirish manzili: `/health`.
+- Render'da ayni BOT_TOKEN bilan boshqa faol bot nusxasi ishlamasin.
+
 Bot ishga tushganda `src/database/schema.sql` migratsiyasini avtomatik bajaradi.
 
 ## Admin buyruqlari
