@@ -32,15 +32,14 @@ Bot ishga tushganda `src/database/schema.sql` migratsiyasini avtomatik bajaradi.
 - `/confirm` — yangi kontentni tasdiqlash.
 - `/addunit CONTENT_CODE part PART_NUMBER` — film qismi qo'shish.
 - `/addunit CONTENT_CODE episode SEASON_NUMBER EPISODE_NUMBER` — serial epizodi qo'shish.
-- `/addvariant CONTENT_CODE UNIT_ID LANGUAGE QUALITY` — video variant qo'shish.
+- `/upload` — kontent, qism, til va sifatni tanlab videoni botga yuborish. Bot uni arxivga joylaydi va katalog postini yangilaydi.\n- `/addvariant CONTENT_CODE UNIT_ID LANGUAGE QUALITY` — eski upload kodi orqali qo'lda bog'lash.
 - `/stats` — statistika.
 - `/checkchannels` — botning kanal huquqlarini tekshirish.
 - `/cancel` — joriy qo'shish jarayonini bekor qilish.
 
 ## Video arxiviga joylash
 
-Har bir video varianti uchun alohida upload kodi yaratiladi. Admin videoni yopiq arxiv kanaliga
-caption sifatida faqat aynan shu raqamli kod bilan yuboradi (caption ichiga boshqa matn qo'shmang). Bot `channel_post` yangilanishini qabul qilib, kodni bazadagi kutilayotgan variantga bog'laydi. Kod bir marta ishlatiladi.
+Admin `/upload` buyrug'i orqali kontent, qism, til va sifatni tanlaydi, so'ng videoni botga yuboradi. Bot videoni yopiq arxiv kanaliga kod bilan ko'chiradi, Telegram bergan fayl hajmini bayt va MB ko'rinishida bazaga yozadi hamda katalog kanalidagi postni yangilaydi. Eski usuldagi upload kodini qo'lda ishlatish ham saqlangan.
 Video bot serveriga yuklanmaydi; foydalanuvchiga `copyMessage` bilan yuboriladi.
 
 ## Kanal ishlamasa
