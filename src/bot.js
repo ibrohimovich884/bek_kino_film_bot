@@ -329,7 +329,9 @@ bot.command('stats',async ctx=>{
 bot.on('channel_post',async ctx=>{
   if (!config.archiveChannelId || ctx.chat.id!==config.archiveChannelId) return;
   const code=ctx.channelPost.caption?.trim();
-  if (!code || !/^\d{1,12}$/.test(code)) return;
+  const isVideo = Boolean(ctx.channelPost.video) ||
+    Boolean(ctx.channelPost.document?.mime_type?.startsWith('video/'));
+  if (!isVideo || !code || !/^\\d{1,12}$/.test(code)) return;
   const r=await pool.query("SELECT id,content_unit_id FROM media_variants WHERE upload_code=$1 AND status='awaiting_video'",[code]);
   if (!r.rowCount) return;
   const v=r.rows[0];
