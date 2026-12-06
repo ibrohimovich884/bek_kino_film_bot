@@ -100,13 +100,14 @@ async function publishCatalog(contentId) {
   const c=r.rows[0];
   if (!c) throw new Error('Kontent bazadan topilmadi.');
   const v=await pool.query(
-    `SELECT DISTINCT language,quality FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id
+    `SELECT DISTINCT language,quality,file_size_mb FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id
      WHERE u.content_id=$1 AND m.status='available' ORDER BY language,quality`,[contentId]);
   const langs=[...new Set(v.rows.map(x=>x.language))].join(', ');
   const qualities=[...new Set(v.rows.map(x=>x.quality))].join(', ');
+  const variants=v.rows.map(x=>`• ${x.language} · ${x.quality}${x.file_size_mb !== null ? ` · ${Number(x.file_size_mb).toLocaleString('en-US')} MB` : ''}`).join('\\n');
   const caption=[`🎬 ${c.title}`,c.year ? `📅 ${c.year}` : null,
     `🏷 ${c.categories.join(', ')}`,`🌐 ${langs || 'Video tayyorlanmoqda'}`,
-    qualities ? `🎞 ${qualities}` : null,variants ? `📦 Hajmi:\\n${variants}` : null,`🔢 Kod: ${c.code}`].filter(Boolean).join('\n');
+    qualities ? `🎞 ${qualities}` : null,variants ? `📦 Hajmi:\\n${variants}` : null,`🔢 Kod: ${c.code}`].filter(Boolean).join('\\n');
   const username=config.botUsername || bot.botInfo?.username || '';
   const extra=username ? Markup.inlineKeyboard([[Markup.button.url('🤖 Botda ochish',`https://t.me/${username}?start=${c.code}`)]]) : {};
   if (c.public_message_id) {
