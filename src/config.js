@@ -13,7 +13,7 @@ function optionalId(name) {
   return parsed;
 }
 const rawAdminIds = (process.env.ADMIN_IDS || '').split(',').map(v => v.trim()).filter(Boolean);
-if (!rawAdminIds.length || rawAdminIds.some(v => !/^\\d+$/.test(v) || !Number.isSafeInteger(Number(v)))) {
+if (!rawAdminIds.length || rawAdminIds.some(v => !/^[0-9]+$/.test(v) || !Number.isSafeInteger(Number(v)))) {
   throw new Error('ADMIN_IDS must contain at least one valid numeric Telegram user ID');
 }
 const adminIds = [...new Set(rawAdminIds.map(Number))];
