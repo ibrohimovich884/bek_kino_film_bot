@@ -91,12 +91,13 @@ async function search(ctx,value) {
   return showContent(ctx,c);
 }
 async function publishCatalog(contentId) {
-  if (!config.catalogChannelId) return;
+  if (!config.catalogChannelId) return { published: false, reason: 'CATALOG_CHANNEL_ID sozlanmagan' };
   const r=await pool.query(
     `SELECT c.*,COALESCE(array_agg(DISTINCT cat.name) FILTER (WHERE cat.name IS NOT NULL),'{}') categories
      FROM contents c LEFT JOIN content_categories cc ON cc.content_id=c.id
      LEFT JOIN categories cat ON cat.id=cc.category_id WHERE c.id=$1 GROUP BY c.id`,[contentId]);
-  const c=r.rows[0]; if (!c) return;
+  const c=r.rows[0];
+  if (!c) throw new Error('Kontent bazadan topilmadi.');
   const v=await pool.query(
     `SELECT DISTINCT language,quality FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id
      WHERE u.content_id=$1 AND m.status='available' ORDER BY language,quality`,[contentId]);
@@ -107,16 +108,14 @@ async function publishCatalog(contentId) {
     qualities ? `🎞 ${qualities}` : null,`🔢 Kod: ${c.code}`].filter(Boolean).join('\n');
   const username=config.botUsername || bot.botInfo?.username || '';
   const extra=username ? Markup.inlineKeyboard([[Markup.button.url('🤖 Botda ochish',`https://t.me/${username}?start=${c.code}`)]]) : {};
-  try {
-    if (c.public_message_id) {
-      await bot.telegram.editMessageCaption(config.catalogChannelId,Number(c.public_message_id),undefined,caption,extra);
-    } else {
-      const sent=await bot.telegram.sendPhoto(config.catalogChannelId,c.poster_file_id,{caption,...extra});
-      await pool.query('UPDATE contents SET public_chat_id=$1,public_message_id=$2 WHERE id=$3',[sent.chat.id,sent.message_id,contentId]);
-    }
-  } catch(e) { console.error('Catalog post error:',e.message); }
+  if (c.public_message_id) {
+    await bot.telegram.editMessageCaption(config.catalogChannelId,Number(c.public_message_id),undefined,caption,extra);
+    return { published: true, updated: true };
+  }
+  const sent=await bot.telegram.sendPhoto(config.catalogChannelId,c.poster_file_id,{caption,...extra});
+  await pool.query('UPDATE contents SET public_chat_id=$1,public_message_id=$2 WHERE id=$3',[sent.chat.id,sent.message_id,contentId]);
+  return { published: true, updated: false, messageId: sent.message_id };
 }
-
 bot.start(async ctx=>{
   await touchUser(ctx);
   if (ctx.startPayload && /^\d{1,8}$/.test(ctx.startPayload)) {
@@ -271,7 +270,17 @@ bot.command('confirm',async ctx=>{
     const nextStep = d.type==='movie'
       ? `Video qo‘shish: /addvariant ${d.code} ${unitId} Uzbek 720p`
       : `Serialga epizod qo‘shish: /addunit ${d.code} episode 1 1`;
-    return ctx.reply(`✅ Kontent yaratildi. Kod: ${d.code}\n${nextStep}`);
+    let catalogMessage = '';
+    try {
+      const result = await publishCatalog(id);
+      catalogMessage = result.published
+        ? '\\n✅ Katalog kanaliga post yuborildi.'
+        : `\\n⚠️ Katalog post qilinmadi: ${result.reason}.`;
+    } catch (publishError) {
+      console.error('Catalog publish after confirm failed:', publishError);
+      catalogMessage = `\\n⚠️ Bazaga saqlandi, lekin katalog kanaliga yuborilmadi: ${publishError.description || publishError.message}`;
+    }
+    return ctx.reply(`✅ Kontent yaratildi. Kod: ${d.code}${catalogMessage}\n${nextStep}`);
   } catch(e) {
     await client.query('ROLLBACK'); console.error(e); return ctx.reply('Saqlashda xatolik: '+e.message);
   } finally { client.release(); }
@@ -362,12 +371,22 @@ bot.command('stats',async ctx=>{
 
 // Arxiv kanaliga yuborilgan video caption'ida faqat upload_code bo‘lishi kerak.
 bot.on('channel_post',async ctx=>{
-  if (!config.archiveChannelId || ctx.chat.id!==config.archiveChannelId) return;
+  console.info('Channel post received:', { chatId: ctx.chat.id, title: ctx.chat.title || null, messageId: ctx.channelPost.message_id, expectedArchiveId: config.archiveChannelId });
+  if (!config.archiveChannelId || ctx.chat.id!==config.archiveChannelId) {
+    if (config.archiveChannelId && ctx.chat.id!==config.archiveChannelId) {
+      for (const adminId of config.adminIds) bot.telegram.sendMessage(adminId,
+        `ℹ️ Bot kanal postini oldi, lekin bu arxiv kanali emas. Kelgan kanal ID: ${ctx.chat.id}; sozlangan ARCHIVE_CHANNEL_ID: ${config.archiveChannelId}`).catch(()=>{});
+    }
+    return;
+  }
   const code=ctx.channelPost.caption?.trim();
   const isVideo = Boolean(ctx.channelPost.video) ||
     Boolean(ctx.channelPost.document?.mime_type?.startsWith('video/'));
   if (!isVideo || !code || !/^\d{1,12}$/.test(code)) {
-    console.warn('Archive channel: video yoki caption formati mos emas.', { chatId: ctx.chat.id, messageId: ctx.channelPost.message_id });
+    const reason = !isVideo ? 'post video emas' : !code ? 'caption yo‘q' : 'caption faqat raqamli upload kodi bo‘lishi kerak';
+    console.warn('Archive channel: video yoki caption formati mos emas.', { chatId: ctx.chat.id, messageId: ctx.channelPost.message_id, reason });
+    for (const adminId of config.adminIds) bot.telegram.sendMessage(adminId,
+      `⚠️ Arxiv kanalidagi post bog‘lanmadi: ${reason}. Avval /addvariant orqali upload kodi oling va videoni caption'ga faqat shu kod bilan yuboring.`).catch(()=>{});
     return;
   }
   const linked=await pool.query(
@@ -384,7 +403,17 @@ bot.on('channel_post',async ctx=>{
   }
   const v=linked.rows[0];
   const c=await pool.query('SELECT content_id FROM content_units WHERE id=$1',[v.content_unit_id]);
-  if (c.rowCount) await publishCatalog(c.rows[0].content_id);
+  if (c.rowCount) {
+    try {
+      const result = await publishCatalog(c.rows[0].content_id);
+      if (!result.published) {
+        for (const adminId of config.adminIds) bot.telegram.sendMessage(adminId,`⚠️ Video bazaga bog‘landi, ammo katalog post qilinmadi: ${result.reason}`).catch(()=>{});
+      }
+    } catch (error) {
+      console.error('Catalog update after archive video failed:', error);
+      for (const adminId of config.adminIds) bot.telegram.sendMessage(adminId,`⚠️ Video bazaga bog‘landi, lekin katalog kanalini yangilashda xatolik: ${error.description || error.message}`).catch(()=>{});
+    }
+  }
   for (const adminId of config.adminIds) bot.telegram.sendMessage(adminId,`✅ Video arxiv kanalidan bazaga bog‘landi. Upload kodi: ${code}`).catch(()=>{});
 });
 
