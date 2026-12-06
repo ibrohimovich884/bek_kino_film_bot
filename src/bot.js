@@ -1,4 +1,5 @@
 const { Telegraf, Markup } = require('telegraf');
+const server = require('./server');
 const config = require('./config');
 const { pool, initDatabase } = require('./db');
 const { uniqueContentId, uniqueUploadCode, slugify } = require('./utils');
@@ -432,5 +433,5 @@ bot.catch((error,ctx)=>{
     console.log('Kanal diagnostikasi:\n' + await channelDiagnostics());
   } catch(e) { console.error('Startup error:',e); process.exit(1); }
 })();
-process.once('SIGINT',()=>bot.stop('SIGINT'));
-process.once('SIGTERM',()=>bot.stop('SIGTERM'));
+process.once('SIGINT',()=>{ bot.stop('SIGINT'); server.close(()=>console.log('HTTP server yopildi.')); });
+process.once('SIGTERM',()=>{ bot.stop('SIGTERM'); server.close(()=>console.log('HTTP server yopildi.')); });
