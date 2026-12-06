@@ -324,7 +324,7 @@ async function channelDiagnostics() {
   const lines = [];
   for (const [label, chatId, mustBeAdmin] of checks) {
     if (!chatId) {
-      lines.push(`❌ ${label}: ID sozlanmagan`);
+      lines.push(label === 'Arxiv kanali' ? `❌ ${label}: ID sozlanmagan` : `ℹ️ ${label}: sozlanmagan (ixtiyoriy)`);
       continue;
     }
     try {
