@@ -416,6 +416,21 @@ async function handleUploadVideo(ctx) {
 bot.on('video',handleUploadVideo);
 bot.on('document',handleUploadVideo);
 
+bot.command('publish',async ctx=>{
+  if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
+  const code=(ctx.message.text.split(/\\s+/)[1] || '').trim();
+  if (!code) return ctx.reply('Foydalanish: /publish KONTENT_KODI');
+  const c=await contentByCode(code);
+  if (!c) return ctx.reply('Bunday kontent kodi topilmadi.');
+  try {
+    const result=await publishCatalog(c.id);
+    if (result.published) return ctx.reply('✅ Katalog kanalidagi post yangilandi.');
+    return ctx.reply('⚠️ Katalog post qilinmadi: '+result.reason);
+  } catch(e) {
+    console.error('Manual catalog publish failed:',e);
+    return ctx.reply('Katalog kanaliga yuborishda xatolik: '+(e.description || e.message));
+  }
+});
 bot.command('addvariant',async ctx=>{
   if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
   const p=ctx.message.text.trim().split(/\s+/),code=p[1],unitId=p[2],meta=p.slice(3);
