@@ -105,7 +105,8 @@ async function publishCatalog(contentId) {
   const caption=[`🎬 ${c.title}`,c.year ? `📅 ${c.year}` : null,
     `🏷 ${c.categories.join(', ')}`,`🌐 ${langs || 'Video tayyorlanmoqda'}`,
     qualities ? `🎞 ${qualities}` : null,`🔢 Kod: ${c.code}`].filter(Boolean).join('\n');
-  const extra=config.botUsername ? Markup.inlineKeyboard([[Markup.button.url('🤖 Botda ochish',`https://t.me/${config.botUsername}?start=${c.code}`)]]) : {};
+  const username=config.botUsername || bot.botInfo?.username || '';
+  const extra=username ? Markup.inlineKeyboard([[Markup.button.url('🤖 Botda ochish',`https://t.me/${username}?start=${c.code}`)]]) : {};
   try {
     if (c.public_message_id) {
       await bot.telegram.editMessageCaption(config.catalogChannelId,Number(c.public_message_id),undefined,caption,extra);
@@ -127,11 +128,13 @@ bot.start(async ctx=>{
 bot.command('help',ctx=>ctx.reply('Yordam:\n• Kino kodini yoki nomini yuboring\n• /categories — kategoriyalar\n• /new — yangi kontent'));
 bot.command('search',ctx=>ctx.reply('Kino kodini yoki nomini yuboring.'));
 bot.command('categories',async ctx=>{
+  if (!(await checkSubscription(ctx))) return;
   const r=await pool.query('SELECT id,name FROM categories ORDER BY name');
   if (!r.rowCount) return ctx.reply('Kategoriyalar hali yo‘q.');
   return ctx.reply('Kategoriyani tanlang:',Markup.inlineKeyboard(r.rows.map(c=>[Markup.button.callback(c.name,`category:${c.id}`)])));
 });
 bot.command('new',async ctx=>{
+  if (!(await checkSubscription(ctx))) return;
   const r=await pool.query("SELECT id,title,code FROM contents WHERE status='active' ORDER BY created_at DESC LIMIT 10");
   if (!r.rowCount) return ctx.reply('Hozircha kontent yo‘q.');
   return ctx.reply('Yangi qo‘shilganlar:',Markup.inlineKeyboard(r.rows.map(c=>[Markup.button.callback(`${c.title} · ${c.code}`,`content:${c.id}`)])));
@@ -311,6 +314,38 @@ bot.command('addvariant',async ctx=>{
     console.error(e); return ctx.reply('Video variantini yaratib bo‘lmadi.');
   }
 });
+
+async function channelDiagnostics() {
+  const checks = [
+    ['Arxiv kanali', config.archiveChannelId, true],
+    ['Katalog kanali', config.catalogChannelId, false],
+    ['Obuna kanali', config.subscriptionChannelId, false]
+  ];
+  const lines = [];
+  for (const [label, chatId, mustBeAdmin] of checks) {
+    if (!chatId) {
+      lines.push(label === 'Arxiv kanali' ? `❌ ${label}: ID sozlanmagan` : `ℹ️ ${label}: sozlanmagan (ixtiyoriy)`);
+      continue;
+    }
+    try {
+      const chat = await bot.telegram.getChat(chatId);
+      const member = await bot.telegram.getChatMember(chatId, bot.botInfo.id);
+      const admin = ['creator', 'administrator'].includes(member.status);
+      const canPost = member.status === 'creator' || (member.status === 'administrator' && member.can_post_messages !== false);
+      const ok = mustBeAdmin ? admin : (label === 'Katalog kanali' ? canPost : admin);
+      lines.push(`${ok ? '✅' : '❌'} ${label}: ${chat.title || chat.username || chatId} — ${member.status}${mustBeAdmin && !admin ? ' (bot admin emas)' : ''}`);
+    } catch (error) {
+      lines.push(`❌ ${label}: tekshirib bo‘lmadi — ${error.description || error.message}`);
+    }
+  }
+  return lines.join('\n');
+}
+
+bot.command('checkchannels',async ctx=>{
+  if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
+  return ctx.reply('🔎 Kanal sozlamalari:\n' + await channelDiagnostics());
+});
+
 bot.command('stats',async ctx=>{
   if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
   const q=await Promise.all([
@@ -331,15 +366,26 @@ bot.on('channel_post',async ctx=>{
   const code=ctx.channelPost.caption?.trim();
   const isVideo = Boolean(ctx.channelPost.video) ||
     Boolean(ctx.channelPost.document?.mime_type?.startsWith('video/'));
-  if (!isVideo || !code || !/^\\d{1,12}$/.test(code)) return;
-  const r=await pool.query("SELECT id,content_unit_id FROM media_variants WHERE upload_code=$1 AND status='awaiting_video'",[code]);
-  if (!r.rowCount) return;
-  const v=r.rows[0];
-  await pool.query("UPDATE media_variants SET source_chat_id=$1,source_message_id=$2,status='available',updated_at=NOW() WHERE id=$3",
-    [ctx.chat.id,ctx.channelPost.message_id,v.id]);
+  if (!isVideo || !code || !/^\d{1,12}$/.test(code)) {
+    console.warn('Archive channel: video yoki caption formati mos emas.', { chatId: ctx.chat.id, messageId: ctx.channelPost.message_id });
+    return;
+  }
+  const linked=await pool.query(
+    `UPDATE media_variants
+     SET source_chat_id=$1,source_message_id=$2,status='available',updated_at=NOW()
+     WHERE upload_code=$3 AND status='awaiting_video'
+     RETURNING id,content_unit_id`,
+    [ctx.chat.id,ctx.channelPost.message_id,code]
+  );
+  if (!linked.rowCount) {
+    console.warn(`Archive channel: ${code} kodi bo‘yicha kutilayotgan video varianti topilmadi.`);
+    for (const adminId of config.adminIds) bot.telegram.sendMessage(adminId,`⚠️ Video bog‘lanmadi. Upload kodi topilmadi yoki avval ishlatilgan: ${code}`).catch(()=>{});
+    return;
+  }
+  const v=linked.rows[0];
   const c=await pool.query('SELECT content_id FROM content_units WHERE id=$1',[v.content_unit_id]);
   if (c.rowCount) await publishCatalog(c.rows[0].content_id);
-  for (const adminId of config.adminIds) bot.telegram.sendMessage(adminId,`✅ Video bog‘landi. Upload kodi: ${code}`).catch(()=>{});
+  for (const adminId of config.adminIds) bot.telegram.sendMessage(adminId,`✅ Video arxiv kanalidan bazaga bog‘landi. Upload kodi: ${code}`).catch(()=>{});
 });
 
 bot.catch((error,ctx)=>{
@@ -352,8 +398,9 @@ bot.catch((error,ctx)=>{
     for (const name of DEFAULT_CATEGORIES) {
       await pool.query('INSERT INTO categories (name,slug) VALUES ($1,$2) ON CONFLICT (name) DO NOTHING',[name,slugify(name)]);
     }
-    await bot.launch();
+    await bot.launch({ allowedUpdates: ['message','callback_query','channel_post'] });
     console.log('BEK_KINO_FILM bot ishga tushdi.');
+    console.log('Kanal diagnostikasi:\n' + await channelDiagnostics());
   } catch(e) { console.error('Startup error:',e); process.exit(1); }
 })();
 process.once('SIGINT',()=>bot.stop('SIGINT'));

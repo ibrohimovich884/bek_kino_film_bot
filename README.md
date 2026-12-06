@@ -9,10 +9,11 @@ Node.js + Telegraf + PostgreSQL asosidagi kino/serial Telegram bot.
 3. `npm install` bajaring.
 4. `.env.example` faylidan `.env` yarating va qiymatlarni kiriting.
 5. Neon PostgreSQL bazasini yarating va `DATABASE_URL` ni sozlang.
-6. Botni arxiv kanaliga administrator qiling.
-7. Botga katalog kanalida post yuborish huquqini bering.
-8. Botga majburiy obuna kanalida administrator huquqini bering.
-9. `npm start` bilan ishga tushiring.
+6. `ADMIN_IDS` ichiga o'zingizning Telegram numeric ID'ingizni kiriting (vergul bilan bir nechta admin berish mumkin).
+7. Botni arxiv kanaliga administrator qiling. Video kanal postlarini olish uchun bot admin bo'lishi shart.
+8. Botga katalog kanalida post yuborish huquqini bering.
+9. Majburiy obuna kanalida botga administrator huquqini bering (obunani tekshirish uchun).
+10. `npm start` bilan ishga tushiring.
 
 Bot ishga tushganda `src/database/schema.sql` migratsiyasini avtomatik bajaradi.
 
@@ -24,13 +25,21 @@ Bot ishga tushganda `src/database/schema.sql` migratsiyasini avtomatik bajaradi.
 - `/addunit CONTENT_CODE episode SEASON_NUMBER EPISODE_NUMBER` — serial epizodi qo'shish.
 - `/addvariant CONTENT_CODE UNIT_ID LANGUAGE QUALITY` — video variant qo'shish.
 - `/stats` — statistika.
+- `/checkchannels` — botning kanal huquqlarini tekshirish.
 - `/cancel` — joriy qo'shish jarayonini bekor qilish.
 
 ## Video arxiviga joylash
 
 Har bir video varianti uchun alohida upload kodi yaratiladi. Admin videoni yopiq arxiv kanaliga
-caption sifatida aynan shu kod bilan yuboradi. Bot kanal postini topib variantga bog'laydi.
+caption sifatida faqat aynan shu raqamli kod bilan yuboradi (caption ichiga boshqa matn qo'shmang). Bot `channel_post` yangilanishini qabul qilib, kodni bazadagi kutilayotgan variantga bog'laydi. Kod bir marta ishlatiladi.
 Video bot serveriga yuklanmaydi; foydalanuvchiga `copyMessage` bilan yuboriladi.
+
+## Kanal ishlamasa
+
+- Bot arxiv kanalida administrator ekanini tekshiring.
+- Botda `/checkchannels` buyrug'ini yuboring; uchala kanal holatini ko'rsatadi.
+- Videoni `video` yoki video MIME turidagi document sifatida yuboring va caption'ga upload kodining o'zinigina yozing.
+- Bot doimiy ishlayotgan bo'lishi va polling/webhook rejimida faqat bitta faol nusxa ishlashi kerak.
 
 ## Eslatma
 

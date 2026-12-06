@@ -12,7 +12,11 @@ function optionalId(name) {
   if (!Number.isSafeInteger(parsed)) throw new Error(`${name} must be a numeric Telegram chat ID`);
   return parsed;
 }
-const adminIds = (process.env.ADMIN_IDS || '').split(',').map(v => v.trim()).filter(Boolean).map(Number).filter(Number.isSafeInteger);
+const rawAdminIds = (process.env.ADMIN_IDS || '').split(',').map(v => v.trim()).filter(Boolean);
+if (!rawAdminIds.length || rawAdminIds.some(v => !/^[0-9]+$/.test(v) || !Number.isSafeInteger(Number(v)))) {
+  throw new Error('ADMIN_IDS must contain at least one valid numeric Telegram user ID');
+}
+const adminIds = [...new Set(rawAdminIds.map(Number))];
 module.exports = {
   botToken: required('BOT_TOKEN'),
   databaseUrl: required('DATABASE_URL'),
