@@ -274,11 +274,11 @@ bot.command('confirm',async ctx=>{
     try {
       const result = await publishCatalog(id);
       catalogMessage = result.published
-        ? '\\n✅ Katalog kanaliga post yuborildi.'
-        : `\\n⚠️ Katalog post qilinmadi: ${result.reason}.`;
+        ? '\n✅ Katalog kanaliga post yuborildi.'
+        : `\n⚠️ Katalog post qilinmadi: ${result.reason}.`;
     } catch (publishError) {
       console.error('Catalog publish after confirm failed:', publishError);
-      catalogMessage = `\\n⚠️ Bazaga saqlandi, lekin katalog kanaliga yuborilmadi: ${publishError.description || publishError.message}`;
+      catalogMessage = `\n⚠️ Bazaga saqlandi, lekin katalog kanaliga yuborilmadi: ${publishError.description || publishError.message}`;
     }
     return ctx.reply(`✅ Kontent yaratildi. Kod: ${d.code}${catalogMessage}\n${nextStep}`);
   } catch(e) {
