@@ -366,15 +366,26 @@ bot.on('channel_post',async ctx=>{
   const code=ctx.channelPost.caption?.trim();
   const isVideo = Boolean(ctx.channelPost.video) ||
     Boolean(ctx.channelPost.document?.mime_type?.startsWith('video/'));
-  if (!isVideo || !code || !/^\\d{1,12}$/.test(code)) return;
-  const r=await pool.query("SELECT id,content_unit_id FROM media_variants WHERE upload_code=$1 AND status='awaiting_video'",[code]);
-  if (!r.rowCount) return;
-  const v=r.rows[0];
-  await pool.query("UPDATE media_variants SET source_chat_id=$1,source_message_id=$2,status='available',updated_at=NOW() WHERE id=$3",
-    [ctx.chat.id,ctx.channelPost.message_id,v.id]);
+  if (!isVideo || !code || !/^\d{1,12}$/.test(code)) {
+    console.warn('Archive channel: video yoki caption formati mos emas.', { chatId: ctx.chat.id, messageId: ctx.channelPost.message_id });
+    return;
+  }
+  const linked=await pool.query(
+    `UPDATE media_variants
+     SET source_chat_id=$1,source_message_id=$2,status='available',updated_at=NOW()
+     WHERE upload_code=$3 AND status='awaiting_video'
+     RETURNING id,content_unit_id`,
+    [ctx.chat.id,ctx.channelPost.message_id,code]
+  );
+  if (!linked.rowCount) {
+    console.warn(`Archive channel: ${code} kodi bo‘yicha kutilayotgan video varianti topilmadi.`);
+    for (const adminId of config.adminIds) bot.telegram.sendMessage(adminId,`⚠️ Video bog‘lanmadi. Upload kodi topilmadi yoki avval ishlatilgan: ${code}`).catch(()=>{});
+    return;
+  }
+  const v=linked.rows[0];
   const c=await pool.query('SELECT content_id FROM content_units WHERE id=$1',[v.content_unit_id]);
   if (c.rowCount) await publishCatalog(c.rows[0].content_id);
-  for (const adminId of config.adminIds) bot.telegram.sendMessage(adminId,`✅ Video bog‘landi. Upload kodi: ${code}`).catch(()=>{});
+  for (const adminId of config.adminIds) bot.telegram.sendMessage(adminId,`✅ Video arxiv kanalidan bazaga bog‘landi. Upload kodi: ${code}`).catch(()=>{});
 });
 
 bot.catch((error,ctx)=>{
