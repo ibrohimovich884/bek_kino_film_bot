@@ -69,10 +69,10 @@ async function showContent(ctx,content) {
   return ctx.replyWithPhoto(content.poster_file_id,{caption,parse_mode:'HTML',...keyboard});
 }
 async function showVariants(ctx,unitId) {
-  const r=await pool.query('SELECT id,language,quality,status FROM media_variants WHERE content_unit_id=$1 ORDER BY language,quality',[unitId]);
+  const r=await pool.query('SELECT id,language,quality,status,file_size_mb FROM media_variants WHERE content_unit_id=$1 ORDER BY language,quality',[unitId]);
   if (!r.rowCount) return ctx.reply('Bu qism/epizod uchun video varianti yo‘q.');
   return ctx.reply('Til va sifatni tanlang:',Markup.inlineKeyboard(r.rows.map(v=>[
-    Markup.button.callback(`${v.language} · ${v.quality}${v.status==='available'?'':' (kutilmoqda)'}`,
+    Markup.button.callback(`${v.language} · ${v.quality}${v.file_size_mb !== null ? ` · ${Number(v.file_size_mb).toLocaleString('en-US')} MB` : ''}${v.status==='available'?'':' (kutilmoqda)'}`,
       v.status==='available' ? `variant:${v.id}` : 'noop')
   ])));
 }
@@ -309,6 +309,106 @@ bot.command('addunit',async ctx=>{
   } else return ctx.reply('Kontent turi yoki qism/fasl/epizod raqami noto‘g‘ri.');
   return ctx.reply(`✅ Qism/epizod yaratildi. Unit ID: ${unit.rows[0].id}\nVideo: /addvariant ${code} ${unit.rows[0].id} Uzbek 720p`);
 });
+// Admin videoni botga yuboradi; bot uni arxiv kanaliga ko'chiradi.
+bot.command('upload',async ctx=>{
+  if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
+  const r=await pool.query("SELECT id,title,code,type FROM contents WHERE status='active' ORDER BY title LIMIT 50");
+  if (!r.rowCount) return ctx.reply('Avval /add orqali kontent yarating.');
+  await pool.query(
+    "INSERT INTO admin_sessions (telegram_user_id,step,data) VALUES ($1,'upload_content','{}') ON CONFLICT (telegram_user_id) DO UPDATE SET step='upload_content',data='{}',updated_at=NOW()",
+    [ctx.from.id]);
+  return ctx.reply('Videoni qaysi kontentga qo‘shamiz?',Markup.inlineKeyboard(r.rows.map(c=>[
+    Markup.button.callback(`${c.type==='series'?'📺':'🎬'} ${c.title} · ${c.code}`,`uploadcontent:${c.id}`)
+  ])));
+});
+bot.action(/^uploadcontent:(\\d+)$/,async ctx=>{
+  if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
+  await ctx.answerCbQuery();
+  const id=Number(ctx.match[1]);
+  const c=await pool.query("SELECT id,title FROM contents WHERE id=$1 AND status='active'",[id]);
+  if (!c.rowCount) return ctx.reply('Kontent topilmadi.');
+  const u=await pool.query("SELECT id,unit_type,season_number,episode_number,part_number,title FROM content_units WHERE content_id=$1 ORDER BY sort_order,id",[id]);
+  if (!u.rowCount) return ctx.reply('Bu kontentda qism yoki epizod yo‘q. Avval /addunit buyrug‘i bilan qo‘shing.');
+  await pool.query("UPDATE admin_sessions SET step='upload_unit',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",
+    [ctx.from.id,JSON.stringify({content_id:id,content_title:c.rows[0].title})]);
+  return ctx.reply('Qism yoki epizodni tanlang:',Markup.inlineKeyboard(u.rows.map(x=>{
+    const label=x.unit_type==='episode' ? `S${x.season_number} · E${x.episode_number}${x.title?' — '+x.title:''}`
+      : x.unit_type==='movie_part' ? `${x.part_number}-qism${x.title?' — '+x.title:''}` : '🎬 Asosiy film';
+    return [Markup.button.callback(label,`uploadunit:${x.id}`)];
+  })));
+});
+bot.action(/^uploadunit:(\\d+)$/,async ctx=>{
+  if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
+  await ctx.answerCbQuery();
+  const s=await adminSession(ctx.from.id);
+  if (!s || s.step!=='upload_unit') return ctx.reply('Upload jarayoni topilmadi. /upload ni qayta yuboring.');
+  const unitId=Number(ctx.match[1]);
+  const valid=await pool.query("SELECT id FROM content_units WHERE id=$1 AND content_id=$2",[unitId,s.data.content_id]);
+  if (!valid.rowCount) return ctx.reply('Qism/epizod topilmadi.');
+  await pool.query("UPDATE admin_sessions SET step='upload_language',data=data || $2::jsonb,updated_at=NOW() WHERE telegram_user_id=$1",
+    [ctx.from.id,JSON.stringify({unit_id:unitId})]);
+  return ctx.reply('Video tilini tanlang:',Markup.inlineKeyboard([
+    [Markup.button.callback('🇺🇿 O‘zbekcha','uploadlang:Uzbek')],
+    [Markup.button.callback('🇷🇺 Ruscha','uploadlang:Russian')]
+  ]));
+});
+bot.action(/^uploadlang:(Uzbek|Russian)$/,async ctx=>{
+  if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
+  await ctx.answerCbQuery();
+  const s=await adminSession(ctx.from.id);
+  if (!s || s.step!=='upload_language') return ctx.reply('Upload jarayoni topilmadi. /upload ni qayta yuboring.');
+  await pool.query("UPDATE admin_sessions SET step='upload_quality',data=data || $2::jsonb,updated_at=NOW() WHERE telegram_user_id=$1",
+    [ctx.from.id,JSON.stringify({language:ctx.match[1]})]);
+  return ctx.reply('Video sifatini yuboring (masalan: 480p, 720p, 1080p).');
+});
+async function handleUploadVideo(ctx) {
+  if (!isAdmin(ctx)) return;
+  const s=await adminSession(ctx.from.id);
+  if (!s || s.step!=='upload_video') return;
+  const msg=ctx.message;
+  const file=msg.video || msg.document;
+  if (!file || (msg.document && !msg.document.mime_type?.startsWith('video/'))) {
+    return ctx.reply('Iltimos, videoni video sifatida yoki video fayl (document) qilib yuboring.');
+  }
+  if (!config.archiveChannelId) return ctx.reply('ARCHIVE_CHANNEL_ID sozlanmagan.');
+  const bytes=Number(file.file_size || 0);
+  if (!bytes) return ctx.reply('Telegram video hajmini aniqlamadi. Videoni qayta yuboring.');
+  const mb=Number((bytes/1024/1024).toFixed(2));
+  const uploadCode=await uniqueUploadCode(pool);
+  const client=await pool.connect();
+  let variantId;
+  try {
+    await client.query('BEGIN');
+    const v=await client.query(
+      "INSERT INTO media_variants (content_unit_id,upload_code,language,quality,status) VALUES ($1,$2,$3,$4,'awaiting_video') RETURNING id",
+      [s.data.unit_id,uploadCode,s.data.language,s.data.quality]);
+    variantId=v.rows[0].id;
+    await client.query('COMMIT');
+  } catch(e) {
+    await client.query('ROLLBACK');
+    if (e.code==='23505') return ctx.reply('Bu qismda shu til va sifatdagi variant avval mavjud. Boshqa sifat tanlang yoki mavjud variantni boshqaring.');
+    throw e;
+  } finally { client.release(); }
+  try {
+    const copied=await ctx.telegram.copyMessage(config.archiveChannelId,ctx.chat.id,msg.message_id,{
+      caption:uploadCode
+    });
+    await pool.query(
+      "UPDATE media_variants SET source_chat_id=$1,source_message_id=$2,file_size_bytes=$3,file_size_mb=$4,status='available',updated_at=NOW() WHERE id=$5",
+      [copied.chat.id,copied.message_id,bytes,mb,variantId]);
+    await pool.query('DELETE FROM admin_sessions WHERE telegram_user_id=$1',[ctx.from.id]);
+    const content=await pool.query('SELECT content_id FROM content_units WHERE id=$1',[s.data.unit_id]);
+    if (content.rowCount) await publishCatalog(content.rows[0].content_id);
+    return ctx.reply(`✅ Video muvaffaqiyatli arxivlandi!\\n📦 Hajmi: ${mb} MB\\n🌐 Til: ${s.data.language}\\n🎞 Sifat: ${s.data.quality}\\n🔐 Arxiv kodi: ${uploadCode}\\nKatalog kanali ham yangilandi.`);
+  } catch(e) {
+    console.error('Admin video upload failed:',e);
+    await pool.query("UPDATE media_variants SET status='error',updated_at=NOW() WHERE id=$1",[variantId]);
+    return ctx.reply('Videoni arxivlash yoki katalogni yangilashda xatolik: '+(e.description || e.message));
+  }
+}
+bot.on('video',handleUploadVideo);
+bot.on('document',handleUploadVideo);
+
 bot.command('addvariant',async ctx=>{
   if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
   const p=ctx.message.text.trim().split(/\s+/),code=p[1],unitId=p[2],meta=p.slice(3);
