@@ -397,9 +397,15 @@ async function handleUploadVideo(ctx) {
       "UPDATE media_variants SET source_chat_id=$1,source_message_id=$2,file_size_bytes=$3,file_size_mb=$4,status='available',updated_at=NOW() WHERE id=$5",
       [config.archiveChannelId,copied.message_id,bytes,mb,variantId]);
     await pool.query('DELETE FROM admin_sessions WHERE telegram_user_id=$1',[ctx.from.id]);
-    const content=await pool.query('SELECT content_id FROM content_units WHERE id=$1',[s.data.unit_id]);
-    if (content.rowCount) await publishCatalog(content.rows[0].content_id);
-    return ctx.reply(`✅ Video muvaffaqiyatli arxivlandi!\\n📦 Hajmi: ${mb} MB\\n🌐 Til: ${s.data.language}\\n🎞 Sifat: ${s.data.quality}\\n🔐 Arxiv kodi: ${uploadCode}\\nKatalog kanali ham yangilandi.`);
+    let catalogNote='Katalog kanali yangilandi.';
+    try {
+      const content=await pool.query('SELECT content_id FROM content_units WHERE id=$1',[s.data.unit_id]);
+      if (content.rowCount) await publishCatalog(content.rows[0].content_id);
+    } catch (catalogError) {
+      console.error('Catalog publish after admin upload failed:',catalogError);
+      catalogNote='⚠️ Video arxivlandi, ammo katalog kanalini yangilashda xatolik: '+(catalogError.description || catalogError.message);
+    }
+    return ctx.reply(`✅ Video muvaffaqiyatli arxivlandi!\\n📦 Hajmi: ${mb} MB\\n🌐 Til: ${s.data.language}\\n🎞 Sifat: ${s.data.quality}\\n🔐 Arxiv kodi: ${uploadCode}\\n${catalogNote}`);
   } catch(e) {
     console.error('Admin video upload failed:',e);
     await pool.query("UPDATE media_variants SET status='error',updated_at=NOW() WHERE id=$1",[variantId]);
