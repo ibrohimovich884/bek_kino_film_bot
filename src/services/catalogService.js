@@ -33,27 +33,21 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
 
     const languages = [...new Set(variantsResult.rows.map(item => item.language))].join(', ');
     const qualities = [...new Set(variantsResult.rows.map(item => item.quality))].join(', ');
-    const variants = variantsResult.rows.map(item =>
-      `• ${item.language} · ${item.quality}${item.file_size_mb !== null
-        ? ` · ${Number(item.file_size_mb).toLocaleString('en-US')} MB` : ''}`
-    ).join('\n');
+    const username = config.botUsername || bot.botInfo?.username || '';
 
     const caption = fitCaptionLines([
-      `🎬 ${content.title}`,
+      `🎬 <b>${escapeHtml(content.title)}</b>`,
+      '',
       content.year ? `📅 ${content.year}` : null,
-      `🏷 ${content.categories.join(', ')}`,
-      `🌐 ${languages || 'Video tayyorlanmoqda'}`,
-      qualities ? `🎞 ${qualities}` : null,
-      variants ? `📦 Hajmi:\n${variants}` : null,
-      `🔢 Kod: ${content.code}`
+      content.categories?.length ? `🏷 ${content.categories.map(escapeHtml).join(', ')}` : null,
+      languages ? `🌐 ${languages.split(', ').map(escapeHtml).join(', ')}` : `🌐 Video tayyorlanmoqda`,
+      qualities ? `🎞 ${qualities.split(', ').map(escapeHtml).join(', ')}` : null,
+      '',
+      `🔢 Kino kodi: <code>${escapeHtml(content.code)}</code>`,
+      username ? `🤖 <a href="https://t.me/${username}?start=${encodeURIComponent(content.code)}">@${escapeHtml(username)}</a>` : null
     ], 1024);
 
-    const username = config.botUsername || bot.botInfo?.username || '';
-    const extra = username
-      ? Markup.inlineKeyboard([[
-          Markup.button.url('🤖 Botda ochish', `https://t.me/${username}?start=${content.code}`)
-        ]])
-      : {};
+    const extra = { parse_mode: 'HTML' };
 
     if (content.public_message_id) {
       await bot.telegram.editMessageCaption(
