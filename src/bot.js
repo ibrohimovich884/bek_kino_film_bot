@@ -8,6 +8,19 @@ const bot = new Telegraf(config.botToken);
 const DEFAULT_CATEGORIES = ['Jangari','Komediya','Drama','Fantastika','Sarguzasht','Qo‘rqinchli','Romantika','Multfilm','Anime','Hujjatli','Oilaviy'];
 const isAdmin = ctx => config.adminIds.includes(ctx.from?.id);
 const escapeHtml = value => String(value ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fitCaptionLines = (lines, limit = 1024) => {
+  const validLines = lines.filter(Boolean);
+  const result = [];
+  for (const line of validLines) {
+    if ([...result, line].join('\n').length > limit) break;
+    result.push(line);
+  }
+  if (result.length < validLines.length) {
+    while (result.join('\n').length >= limit) result.pop();
+    result.push('…');
+  }
+  return result.join('\n');
+};
 
 async function touchUser(ctx) {
   if (!ctx.from) return;
@@ -50,7 +63,7 @@ async function showContent(ctx,content) {
     `SELECT u.*,COUNT(v.id) FILTER (WHERE v.status='available')::int AS available_count
      FROM content_units u LEFT JOIN media_variants v ON v.content_unit_id=u.id
      WHERE u.content_id=$1 GROUP BY u.id ORDER BY u.sort_order,u.id`,[content.id]);
-  const caption=[
+  const caption=fitCaptionLines([
     `🎬 <b>${escapeHtml(content.title)}</b>`,
     content.original_title ? `🌐 ${escapeHtml(content.original_title)}` : null,
     content.year ? `📅 ${content.year}` : null,
@@ -58,8 +71,9 @@ async function showContent(ctx,content) {
     `🏷 ${(content.categories || []).map(escapeHtml).join(', ') || 'Kategoriya yo‘q'}`,
     `🔢 Kod: <code>${content.code}</code>`,
     content.description ? escapeHtml(content.description) : null
-  ].filter(Boolean).join('\n');
-  const buttons=units.rows.map(u=>{
+  ],1024);
+  const availableUnits=units.rows.filter(u=>u.available_count>0);
+  const buttons=availableUnits.map(u=>{
     const label=u.unit_type==='episode' ? `S${u.season_number} · E${u.episode_number}${u.title ? ' — '+u.title : ''}`
       : u.unit_type==='movie_part' ? `${u.part_number}-qism${u.title ? ' — '+u.title : ''}`
       : '▶️ Filmni ko‘rish';
@@ -69,11 +83,11 @@ async function showContent(ctx,content) {
   return ctx.replyWithPhoto(content.poster_file_id,{caption,parse_mode:'HTML',...keyboard});
 }
 async function showVariants(ctx,unitId) {
-  const r=await pool.query('SELECT id,language,quality,status,file_size_mb FROM media_variants WHERE content_unit_id=$1 ORDER BY language,quality',[unitId]);
+  const r=await pool.query("SELECT id,language,quality,file_size_mb FROM media_variants WHERE content_unit_id=$1 AND status='available' ORDER BY language,quality",[unitId]);
   if (!r.rowCount) return ctx.reply('Bu qism/epizod uchun video varianti yo‘q.');
   return ctx.reply('Til va sifatni tanlang:',Markup.inlineKeyboard(r.rows.map(v=>[
-    Markup.button.callback(`${v.language} · ${v.quality}${v.file_size_mb !== null ? ` · ${Number(v.file_size_mb).toLocaleString('en-US')} MB` : ''}${v.status==='available'?'':' (kutilmoqda)'}`,
-      v.status==='available' ? `variant:${v.id}` : 'noop')
+    Markup.button.callback(`${v.language} · ${v.quality}${v.file_size_mb !== null ? ` · ${Number(v.file_size_mb).toLocaleString('en-US')} MB` : ''}`,
+      `variant:${v.id}`)
   ])));
 }
 async function search(ctx,value) {
@@ -183,7 +197,7 @@ bot.action(/^unit:(\d+)$/,async ctx=>{
 bot.action(/^variant:(\d+)$/,async ctx=>{
   await ctx.answerCbQuery(); if (!(await checkSubscription(ctx))) return;
   const r=await pool.query("SELECT source_chat_id,source_message_id FROM media_variants WHERE id=$1 AND status='available'",[ctx.match[1]]);
-  if (!r.rowCount) return ctx.reply('Bu video hozircha mavjud emas.');
+  if (!r.rowCount || !r.rows[0].source_chat_id || !r.rows[0].source_message_id) return ctx.reply('Bu video hozircha mavjud emas.');
   try { await ctx.telegram.copyMessage(ctx.chat.id,Number(r.rows[0].source_chat_id),Number(r.rows[0].source_message_id)); }
   catch(e) { console.error('copyMessage error:',e.message); await ctx.reply('Videoni yuborishda xatolik. Keyinroq urinib ko‘ring.'); }
 });
@@ -326,14 +340,32 @@ bot.command('addunit',async ctx=>{
   if (!c.rowCount) return ctx.reply('Kontent kodi topilmadi.');
   const titleStart=kind==='part'?4:5;
   const title=p.slice(titleStart).join(' ') || null;
+  const contentId=c.rows[0].id;
+  const isPart=kind==='part' && c.rows[0].type==='movie' && /^\d+$/.test(p[3]||'');
+  const isEpisode=kind==='episode' && c.rows[0].type==='series' && /^\d+$/.test(p[3]||'') && /^\d+$/.test(p[4]||'');
+  if (!isPart && !isEpisode) return ctx.reply('Kontent turi yoki qism/fasl/epizod raqami noto‘g‘ri.');
+  const client=await pool.connect();
   let unit;
-  if (kind==='part' && c.rows[0].type==='movie' && /^\d+$/.test(p[3]||'')) {
-    unit=await pool.query("INSERT INTO content_units (content_id,unit_type,part_number,title,sort_order) VALUES ($1,'movie_part',$2,$3,$2) RETURNING id",
-      [c.rows[0].id,Number(p[3]),title]);
-  } else if (kind==='episode' && c.rows[0].type==='series' && /^\d+$/.test(p[3]||'') && /^\d+$/.test(p[4]||'')) {
-    unit=await pool.query("INSERT INTO content_units (content_id,unit_type,season_number,episode_number,title,sort_order) VALUES ($1,'episode',$2,$3,$4,$3) RETURNING id",
-      [c.rows[0].id,Number(p[3]),Number(p[4]),title]);
-  } else return ctx.reply('Kontent turi yoki qism/fasl/epizod raqami noto‘g‘ri.');
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock($1)',[contentId]);
+    const duplicate=isPart
+      ? await client.query("SELECT id FROM content_units WHERE content_id=$1 AND unit_type='movie_part' AND part_number=$2",[contentId,Number(p[3])])
+      : await client.query("SELECT id FROM content_units WHERE content_id=$1 AND unit_type='episode' AND season_number=$2 AND episode_number=$3",[contentId,Number(p[3]),Number(p[4])]);
+    if (duplicate.rowCount) {
+      await client.query('ROLLBACK');
+      return ctx.reply('Bu qism yoki epizod avval yaratilgan. Takroriy yozuv yaratilmadi.');
+    }
+    unit=isPart
+      ? await client.query("INSERT INTO content_units (content_id,unit_type,part_number,title,sort_order) VALUES ($1,'movie_part',$2,$3,$2) RETURNING id",[contentId,Number(p[3]),title])
+      : await client.query("INSERT INTO content_units (content_id,unit_type,season_number,episode_number,title,sort_order) VALUES ($1,'episode',$2,$3,$4,$3) RETURNING id",[contentId,Number(p[3]),Number(p[4]),title]);
+    await client.query('COMMIT');
+  } catch(error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
   return ctx.reply(`✅ Qism/epizod yaratildi. Unit ID: ${unit.rows[0].id}\nVideo qo‘shish uchun /upload buyrug‘ini yuboring.`);
 });
 // Admin videoni botga yuboradi; bot uni arxiv kanaliga ko'chiradi.
@@ -425,10 +457,11 @@ async function completeUpload(ctx,session,messageId,bytes,metadata={}) {
       [data.unit_id,data.language,data.quality]
     );
     if (existing.rowCount) {
-      if (existing.rows[0].status!=='error') {
+      if (existing.rows[0].status==='available') {
         await client.query('ROLLBACK');
         return ctx.reply('Bu qismda shu til va sifatdagi video varianti allaqachon mavjud.');
       }
+      // Jarayon oldin uzilgan bo‘lsa, shu variant yozuvini qayta ishlatamiz.
       variantId=existing.rows[0].id;
       await client.query(
         "UPDATE media_variants SET status='awaiting_video',source_chat_id=NULL,source_message_id=NULL,updated_at=NOW() WHERE id=$1",
@@ -461,7 +494,7 @@ async function completeUpload(ctx,session,messageId,bytes,metadata={}) {
     const resolution=metadata.width && metadata.height
       ? `${metadata.width}×${metadata.height} (${Math.min(metadata.width,metadata.height)}p)`
       : data.quality;
-    const archiveCaption=[
+    const archiveCaption=fitCaptionLines([
       `🎬 <b>${escapeHtml(item.title)}</b>`,
       `🔢 Kino kodi: <code>${escapeHtml(item.code)}</code>`,
       `🆔 Video kodi: <code>${escapeHtml(item.upload_code)}</code>`,
@@ -474,7 +507,7 @@ async function completeUpload(ctx,session,messageId,bytes,metadata={}) {
       metadata.mimeType ? `🗂 Format: ${escapeHtml(metadata.mimeType)}` : null,
       metadata.fileName ? `📄 Fayl: ${escapeHtml(metadata.fileName)}` : null,
       `🎥 FPS: ${metadata.fps ? metadata.fps : 'Telegram metadata’sida mavjud emas'}`
-    ].filter(Boolean).join('\n');
+    ],1024);
     const copied=await ctx.telegram.copyMessage(config.archiveChannelId,ctx.chat.id,messageId,{
       caption:archiveCaption,parse_mode:'HTML'
     });
