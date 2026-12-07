@@ -202,10 +202,28 @@ bot.action(/^unit:(\d+)$/,async ctx=>{
 });
 bot.action(/^variant:(\d+)$/,async ctx=>{
   await ctx.answerCbQuery(); if (!(await checkSubscription(ctx))) return;
-  const r=await pool.query("SELECT source_chat_id,source_message_id FROM media_variants WHERE id=$1 AND status='available'",[ctx.match[1]]);
+  const r=await pool.query(
+    `SELECT m.source_chat_id,m.source_message_id,c.title,c.code
+     FROM media_variants m
+     JOIN content_units u ON u.id=m.content_unit_id
+     JOIN contents c ON c.id=u.content_id
+     WHERE m.id=$1 AND m.status='available'`,
+    [ctx.match[1]]
+  );
   if (!r.rowCount || !r.rows[0].source_chat_id || !r.rows[0].source_message_id) return ctx.reply('Bu video hozircha mavjud emas.');
-  try { await ctx.telegram.copyMessage(ctx.chat.id,Number(r.rows[0].source_chat_id),Number(r.rows[0].source_message_id)); }
-  catch(e) { console.error('copyMessage error:',e.message); await ctx.reply('Videoni yuborishda xatolik. Keyinroq urinib ko‘ring.'); }
+  const item=r.rows[0];
+  const username=config.botUsername || bot.botInfo?.username || '';
+  const caption=[
+    `🎬 <b>${escapeHtml(item.title)}</b>`,
+    '',
+    `🔢 Kino kodi: <code>${escapeHtml(item.code)}</code>`,
+    username ? `🤖 <a href="https://t.me/${username}">@${escapeHtml(username)}</a>` : null
+  ].filter(line=>line !== null).join('\\n');
+  try {
+    await ctx.telegram.copyMessage(ctx.chat.id,Number(item.source_chat_id),Number(item.source_message_id),{
+      caption,parse_mode:'HTML'
+    });
+  } catch(e) { console.error('copyMessage error:',e.message); await ctx.reply('Videoni yuborishda xatolik. Keyinroq urinib ko‘ring.'); }
 });
 bot.action('noop',ctx=>ctx.answerCbQuery('Bu variant hali tayyor emas.'));
 
