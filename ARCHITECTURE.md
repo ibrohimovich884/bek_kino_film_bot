@@ -6,14 +6,15 @@ The bot uses a modular-monolith architecture. It remains one deployable Node.js 
 
 ## Module boundaries
 
-- `src/bot.js` — Telegraf composition and Telegram update handlers.
+- `src/index.js` — application entry point, startup sequence, retry policy, and graceful shutdown.
+- `src/bot.js` — Telegraf instance composition and Telegram update handlers.
 - `src/services/` — application/domain operations such as catalog publishing, subscription checks, and video metadata normalization.
 - `src/repositories/` — database access patterns for persisted workflows such as admin sessions.
 - `src/keyboards/` — Telegram keyboard construction.
 - `src/utils/` — pure formatting and Telegram-safe text helpers.
 - `src/database/migrations/` — ordered, versioned SQL migrations.
 - `src/db.js` — PostgreSQL connection pool and migration runner.
-- `src/server.js` — lightweight HTTP service for platform health checks.
+- `src/server.js` — lightweight HTTP service with liveness (`/health`) and readiness (`/ready`) endpoints.
 
 ## Request flow
 
