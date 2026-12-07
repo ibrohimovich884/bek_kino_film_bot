@@ -32,25 +32,26 @@ Bot ishga tushganda `src/database/schema.sql` migratsiyasini avtomatik bajaradi.
 - `/confirm` — yangi kontentni tasdiqlash.
 - `/addunit CONTENT_CODE part PART_NUMBER` — film qismi qo'shish.
 - `/addunit CONTENT_CODE episode SEASON_NUMBER EPISODE_NUMBER` — serial epizodi qo'shish.
-- `/upload` — kontent, qism, til va sifatni tanlab videoni botga yuborish. Bot uni arxivga joylaydi va katalog postini yangilaydi.\n- `/addvariant CONTENT_CODE UNIT_ID LANGUAGE QUALITY` — eski upload kodi orqali qo'lda bog'lash.
-- `/stats` — statistika.
+- `/upload` — kontent, qism, til va sifatni tanlab videoni botga yuborish. Bot uni arxivga joylaydi va katalog postini yangilaydi.\n- `/stats` — statistika.
 - `/checkchannels` — botning kanal huquqlarini tekshirish.
-- `/cancel` — joriy qo'shish jarayonini bekor qilish.
+- `/cancel` — joriy qo'shish yoki upload jarayonini bekor qilish.
+- `/publish KOD` — katalog kanalidagi kontent postini qo‘lda yangilash.
+- `/checkchannels` — botning kanal huquqlarini tekshirish.
 
 ## Video arxiviga joylash
 
 Admin `/upload` buyrug'i orqali kontent, qism, til va sifatni tanlaydi, so'ng videoni botga yuboradi. Bot videoni yopiq arxiv kanaliga kod bilan ko'chiradi, Telegram bergan fayl hajmini bayt va MB ko'rinishida bazaga yozadi hamda katalog kanalidagi postni yangilaydi. Eski usuldagi upload kodini qo'lda ishlatish ham saqlangan.
-Video bot serveriga yuklanmaydi; foydalanuvchiga `copyMessage` bilan yuboriladi.
+Video bot serveriga yuklab olinmaydi. Bot admin yuborgan video xabarini `copyMessage` bilan arxiv kanaliga ko‘chiradi va qaytgan xabar ID sini bazaga yozadi. Upload jarayoni `/upload` orqali boshqariladi; caption yoki maxsus kod talab qilinmaydi. Video sifati Telegram metadata’sidagi eni/balandligidan aniqlanadi, aniqlanmasa admin’dan qo‘lda so‘raladi.
 
 ## Kanal ishlamasa
 
 - Bot arxiv kanalida administrator ekanini tekshiring.
 - Botda `/checkchannels` buyrug'ini yuboring; uchala kanal holatini ko'rsatadi.
-- Videoni `video` yoki video MIME turidagi document sifatida yuboring va caption'ga upload kodining o'zinigina yozing.
+- `/upload` jarayonida tanlovlarni tugatgach, videoni botning shaxsiy chatiga `Video` yoki video fayl (`Document`) sifatida yuboring. Caption yoki upload kodi kerak emas.
 - Bot doimiy ishlayotgan bo'lishi va polling/webhook rejimida faqat bitta faol nusxa ishlashi kerak.
 
 ## Eslatma
 
 - `.env` va bot tokenini GitHub'ga yubormang.
 - Faqat tarqatish huquqi mavjud kontentni joylang.
-- Bot kanal postlarini qabul qilishi uchun doimiy ishlaydigan hostingda ishlashi kerak.
+- Bot admin yuborgan videoni o‘zi arxiv kanaliga ko‘chiradi; arxiv kanalidagi eski caption-kod usuli ishlatilmaydi.
