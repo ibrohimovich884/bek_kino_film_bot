@@ -347,6 +347,57 @@ bot.command('confirm',async ctx=>{
     await client.query('ROLLBACK'); console.error(e); return ctx.reply('Saqlashda xatolik: '+e.message);
   } finally { client.release(); }
 });
+// Admin: kontentni xavfsiz o'chirish (bazada archived holatiga o'tkaziladi).
+bot.command('delete',async ctx=>{
+  if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
+  const code=(ctx.message.text.split(/\\s+/)[1] || '').trim();
+  if (!/^\\d{1,8}$/.test(code)) return ctx.reply('Foydalanish: /delete KINO_KODI');
+  const result=await pool.query(
+    "SELECT id,title,code,type FROM contents WHERE code=$1 AND status='active'",
+    [code]
+  );
+  if (!result.rowCount) return ctx.reply('Faol kino yoki serial bu kodi bilan topilmadi.');
+  const item=result.rows[0];
+  return ctx.reply(
+    `⚠️ O‘chirishni tasdiqlang:\\n\\n${item.type==='series'?'📺':'🎬'} ${item.title}\\n🔢 Kod: ${item.code}\\n\\nKontent foydalanuvchilarga ko‘rinmaydi va katalog postidan olib tashlanadi. Shaxsiy arxivdagi video fayllar saqlanadi.`,
+    Markup.inlineKeyboard([
+      [Markup.button.callback('🗑 Ha, o‘chirilsin',`deleteconfirm:${item.id}`)],
+      [Markup.button.callback('Bekor qilish','deletecancel')]
+    ])
+  );
+});
+bot.action(/^deleteconfirm:(\\d+)$/,async ctx=>{
+  if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
+  await ctx.answerCbQuery();
+  const result=await pool.query(
+    "UPDATE contents SET status='archived',updated_at=NOW() WHERE id=$1 AND status='active' RETURNING id,title,code,public_chat_id,public_message_id",
+    [Number(ctx.match[1])]
+  );
+  if (!result.rowCount) {
+    await ctx.editMessageText('Bu kontent allaqachon o‘chirilgan yoki topilmadi.');
+    return;
+  }
+  const item=result.rows[0];
+  let catalogNote='Katalog posti yo‘q yoki sozlanmagan.';
+  const chatId=item.public_chat_id || config.catalogChannelId;
+  if (chatId && item.public_message_id) {
+    try {
+      await ctx.telegram.deleteMessage(chatId,Number(item.public_message_id));
+      catalogNote='Katalog postidan olib tashlandi.';
+    } catch(error) {
+      console.error('Catalog post delete failed:',error);
+      catalogNote='Katalog postini avtomatik o‘chirish imkoni bo‘lmadi; kanal admini qo‘lda olib tashlashi kerak.';
+    }
+  }
+  await ctx.editMessageText(
+    `✅ Kontent o‘chirildi: ${item.title} (${item.code}).\\n${catalogNote}\\n🔒 Shaxsiy arxivdagi video fayllar saqlanib qoldi.`
+  );
+});
+bot.action('deletecancel',async ctx=>{
+  if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
+  await ctx.answerCbQuery('Bekor qilindi');
+  return ctx.editMessageText('O‘chirish bekor qilindi.');
+});
 bot.command('cancel',async ctx=>{
   if (!isAdmin(ctx)) return;
   await pool.query('DELETE FROM admin_sessions WHERE telegram_user_id=$1',[ctx.from.id]);
