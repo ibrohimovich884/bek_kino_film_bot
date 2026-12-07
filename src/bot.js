@@ -240,7 +240,7 @@ bot.on('text',async(ctx,next)=>{
         return ctx.reply(`Tekshiring:\nTur: ${d.type}\nNomi: ${d.title}\nYil: ${d.year}\nKategoriya: ${d.categories.join(', ')}\nKod: ${d.code}\n\nSaqlash uchun /confirm, bekor qilish uchun /cancel`);
       }
       if (s.step==='upload_quality') {
-        if (!/^\\d{3,4}p?$/i.test(value)) return ctx.reply('Sifatni 480p, 720p yoki 1080p ko‘rinishida yuboring.');
+        if (!/^\d{3,4}p?$/i.test(value)) return ctx.reply('Sifatni 480p, 720p yoki 1080p ko‘rinishida yuboring.');
         d.quality=value.toLowerCase().endsWith('p') ? value : value+'p';
         await pool.query("UPDATE admin_sessions SET step='upload_video',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",
           [ctx.from.id,JSON.stringify(d)]);
@@ -410,7 +410,7 @@ async function handleUploadVideo(ctx) {
       console.error('Catalog publish after admin upload failed:',catalogError);
       catalogNote='⚠️ Video arxivlandi, ammo katalog kanalini yangilashda xatolik: '+(catalogError.description || catalogError.message);
     }
-    return ctx.reply(`✅ Video muvaffaqiyatli arxivlandi!\n📦 Hajmi: ${mb} MB\n🌐 Til: ${s.data.language}\n🎞 Sifat: ${s.data.quality}\n🔐 Arxiv kodi: ${uploadCode}\n${catalogNote}`);
+    return ctx.reply(`✅ Video muvaffaqiyatli arxivlandi!\\n📦 Hajmi: ${mb} MB\\n🌐 Til: ${s.data.language}\\n🎞 Sifat: ${s.data.quality}\\n${catalogNote}`);
   } catch(e) {
     console.error('Admin video upload failed:',e);
     await pool.query("UPDATE media_variants SET status='error',updated_at=NOW() WHERE id=$1",[variantId]);
