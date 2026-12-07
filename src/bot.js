@@ -144,7 +144,11 @@ bot.command('help',ctx=>ctx.reply('Yordam:\n• Kino kodini yuboring\n• /categ
 bot.command('search',ctx=>ctx.reply('Kino kodini yuboring. Qidiruv faqat kod orqali ishlaydi.'));
 bot.command('categories',async ctx=>{
   if (!(await checkSubscription(ctx))) return;
-  const r=await pool.query('SELECT id,name FROM categories ORDER BY name');
+  const r=await pool.query(`SELECT cat.id,cat.name FROM categories cat
+    JOIN content_categories cc ON cc.category_id=cat.id
+    JOIN contents c ON c.id=cc.content_id
+    WHERE c.status='active'
+    GROUP BY cat.id,cat.name ORDER BY cat.name`);
   if (!r.rowCount) return ctx.reply('Kategoriyalar hali yo‘q.');
   return ctx.reply('Kategoriyani tanlang:',Markup.inlineKeyboard(r.rows.map(c=>[Markup.button.callback(c.name,`category:${c.id}`)])));
 });
