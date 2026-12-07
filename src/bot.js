@@ -3,29 +3,22 @@ const server = require('./server');
 const config = require('./config');
 const { pool, initDatabase } = require('./db');
 const { uniqueContentId, uniqueUploadCode, slugify } = require('./utils');
+const { escapeHtml, fitCaptionLines, formatDuration } = require('./utils/telegram');
+const { homeKeyboard } = require('./keyboards/mainMenu');
+const { detectVideoQuality, extractVideoMetadata } = require('./services/videoMetadata');
+const { createSubscriptionService } = require('./services/subscriptionService');
+const { createCatalogService } = require('./services/catalogService');
+const { createAdminSessionRepository } = require('./repositories/adminSessionRepository');
 
 const bot = new Telegraf(config.botToken);
+const { subscribed, checkSubscription } = createSubscriptionService({ config, Markup });
+const { contentByCode, publishCatalog } = createCatalogService({
+  pool, config, bot, Markup, escapeHtml, fitCaptionLines
+});
+const adminSessions = createAdminSessionRepository(pool);
+const adminSession = adminSessions.getByTelegramUserId;
 const DEFAULT_CATEGORIES = ['Jangari','Komediya','Drama','Fantastika','Sarguzasht','Qo‘rqinchli','Romantika','Multfilm','Anime','Hujjatli','Oilaviy'];
 const isAdmin = ctx => config.adminIds.includes(ctx.from?.id);
-const escapeHtml = value => String(value ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const fitCaptionLines = (lines, limit = 1024) => {
-  const validLines = lines.filter(Boolean);
-  const requiredLine = validLines.pop() || '';
-  const budget = Math.max(0, limit - requiredLine.length - 2);
-  const result = [];
-  let omitted = false;
-  for (const line of validLines) {
-    if ([...result, line].join('\n').length > budget) {
-      omitted = true;
-      continue;
-    }
-    result.push(line);
-  }
-  if (omitted && [...result, '…', requiredLine].join('\n').length <= limit) result.push('…');
-  result.push(requiredLine);
-  return result.join('\n');
-};
-
 async function touchUser(ctx) {
   if (!ctx.from) return;
   await pool.query(
@@ -34,38 +27,6 @@ async function touchUser(ctx) {
      username=EXCLUDED.username,last_seen_at=NOW()`,
     [ctx.from.id,ctx.from.first_name || null,ctx.from.username || null]
   );
-}
-async function subscribed(ctx) {
-  if (!config.subscriptionChannelId) return true;
-  try {
-    const m = await ctx.telegram.getChatMember(config.subscriptionChannelId,ctx.from.id);
-    return ['creator','administrator','member'].includes(m.status) || (m.status==='restricted' && m.is_member);
-  } catch (e) {
-    console.error('Subscription check:',e.message);
-    return false;
-  }
-}
-async function checkSubscription(ctx) {
-  if (await subscribed(ctx)) return true;
-  const buttons=[];
-  if (config.subscriptionUrl) buttons.push([Markup.button.url('📢 Kanalga obuna bo‘lish',config.subscriptionUrl)]);
-  buttons.push([Markup.button.callback('🔄 Obunani tekshirish','subscription:check')]);
-  await ctx.reply('Botdan foydalanish uchun majburiy kanalga obuna bo‘ling.',Markup.inlineKeyboard(buttons));
-  return false;
-}
-async function contentByCode(code) {
-  const r=await pool.query(
-    `SELECT c.*,COALESCE(array_agg(DISTINCT cat.name) FILTER (WHERE cat.name IS NOT NULL),'{}') categories
-     FROM contents c LEFT JOIN content_categories cc ON cc.content_id=c.id
-     LEFT JOIN categories cat ON cat.id=cc.category_id
-     WHERE c.code=$1 AND c.status='active' GROUP BY c.id`,[code]);
-  return r.rows[0] || null;
-}
-function homeKeyboard() {
-  return Markup.inlineKeyboard([
-    [Markup.button.callback('📂 Kategoriyalar','home:categories'),Markup.button.callback('🆕 Yangi kinolar','home:new')],
-    [Markup.button.callback('🔢 Kod orqali qidirish','home:search'),Markup.button.callback('ℹ️ Yordam','home:help')]
-  ]);
 }
 async function sendHome(ctx) {
   return ctx.reply('🎬 <b>BEK KINO FILM</b>\n\nKino kodini yuboring yoki quyidagi bo‘limlardan birini tanlang.',{
@@ -125,33 +86,6 @@ async function search(ctx,value) {
   ])));
   const c=await contentByCode(r.rows[0].code);
   return showContent(ctx,c);
-}
-async function publishCatalog(contentId) {
-  if (!config.catalogChannelId) return { published: false, reason: 'CATALOG_CHANNEL_ID sozlanmagan' };
-  const r=await pool.query(
-    `SELECT c.*,COALESCE(array_agg(DISTINCT cat.name) FILTER (WHERE cat.name IS NOT NULL),'{}') categories
-     FROM contents c LEFT JOIN content_categories cc ON cc.content_id=c.id
-     LEFT JOIN categories cat ON cat.id=cc.category_id WHERE c.id=$1 GROUP BY c.id`,[contentId]);
-  const c=r.rows[0];
-  if (!c) throw new Error('Kontent bazadan topilmadi.');
-  const v=await pool.query(
-    `SELECT DISTINCT language,quality,file_size_mb FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id
-     WHERE u.content_id=$1 AND m.status='available' ORDER BY language,quality`,[contentId]);
-  const langs=[...new Set(v.rows.map(x=>x.language))].join(', ');
-  const qualities=[...new Set(v.rows.map(x=>x.quality))].join(', ');
-  const variants=v.rows.map(x=>`• ${x.language} · ${x.quality}${x.file_size_mb !== null ? ` · ${Number(x.file_size_mb).toLocaleString('en-US')} MB` : ''}`).join('\n');
-  const caption=fitCaptionLines([`🎬 ${c.title}`,c.year ? `📅 ${c.year}` : null,
-    `🏷 ${c.categories.join(', ')}`,`🌐 ${langs || 'Video tayyorlanmoqda'}`,
-    qualities ? `🎞 ${qualities}` : null,variants ? `📦 Hajmi:\n${variants}` : null,`🔢 Kod: ${c.code}`],1024);
-  const username=config.botUsername || bot.botInfo?.username || '';
-  const extra=username ? Markup.inlineKeyboard([[Markup.button.url('🤖 Botda ochish',`https://t.me/${username}?start=${c.code}`)]]) : {};
-  if (c.public_message_id) {
-    await bot.telegram.editMessageCaption(config.catalogChannelId,Number(c.public_message_id),undefined,caption,extra);
-    return { published: true, updated: true };
-  }
-  const sent=await bot.telegram.sendPhoto(config.catalogChannelId,c.poster_file_id,{caption,...extra});
-  await pool.query('UPDATE contents SET public_chat_id=$1,public_message_id=$2 WHERE id=$3',[sent.chat.id,sent.message_id,contentId]);
-  return { published: true, updated: false, messageId: sent.message_id };
 }
 // Har qanday yangi admin buyrug‘i avvalgi wizardni bekor qiladi.
 // /confirm qoralamani tasdiqlashi kerak, shu sababli u istisno.
@@ -295,10 +229,6 @@ bot.action(/^addtype:(movie|series)$/,async ctx=>{
     [ctx.from.id,JSON.stringify({type:ctx.match[1]})]);
   return ctx.reply('Kontent nomini yuboring:');
 });
-async function adminSession(id) {
-  const r=await pool.query('SELECT step,data FROM admin_sessions WHERE telegram_user_id=$1',[id]);
-  return r.rows[0] || null;
-}
 bot.on('photo',async(ctx,next)=>{
   if (!isAdmin(ctx)) return next();
   const s=await adminSession(ctx.from.id);
@@ -523,29 +453,6 @@ bot.action(/^uploadlang:(Uzbek|Russian)$/,async ctx=>{
     [ctx.from.id,JSON.stringify({language:ctx.match[1]})]);
   return ctx.reply('Endi videoni yuboring. Bot sifatini avtomatik aniqlaydi; aniqlay olmasa, sizdan so‘raydi.');
 });
-function detectVideoQuality(msg,file) {
-  const width=Number(msg.video?.width || file.width || 0);
-  const height=Number(msg.video?.height || file.height || 0);
-  if (!width || !height) return null;
-  return `${Math.min(width,height)}p`;
-}
-
-function extractVideoMetadata(msg,file) {
-  return {
-    width:Number(msg.video?.width || file.width || 0) || null,
-    height:Number(msg.video?.height || file.height || 0) || null,
-    duration:Number(msg.video?.duration || file.duration || 0) || null,
-    mimeType:file.mime_type || null,
-    fileName:file.file_name || null,
-    fps:null
-  };
-}
-function formatDuration(seconds) {
-  if (!seconds) return 'Aniqlanmadi';
-  const h=Math.floor(seconds/3600),m=Math.floor((seconds%3600)/60),s=seconds%60;
-  return h ? [h,m,s].map(x=>String(x).padStart(2,'0')).join(':')
-    : [m,s].map(x=>String(x).padStart(2,'0')).join(':');
-}
 async function completeUpload(ctx,session,messageId,bytes,metadata={}) {
   const data=session.data;
   if (!config.archiveChannelId) return ctx.reply('ARCHIVE_CHANNEL_ID sozlanmagan.');
