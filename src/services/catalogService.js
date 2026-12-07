@@ -45,7 +45,7 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
       '',
       `🔢 Kino kodi: <code>${escapeHtml(content.code)}</code>`,
       username ? `🤖 <a href="https://t.me/${username}?start=${encodeURIComponent(content.code)}">@${escapeHtml(username)}</a>` : null
-    ].filter(line => line !== null).join('\\n');
+    ].filter(line => line !== null).join('\n');
 
     const extra = { parse_mode: 'HTML' };
 
