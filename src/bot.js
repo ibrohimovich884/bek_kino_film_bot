@@ -276,8 +276,8 @@ bot.command('confirm',async ctx=>{
     await client.query('DELETE FROM admin_sessions WHERE telegram_user_id=$1',[ctx.from.id]);
     await client.query('COMMIT');
     const nextStep = d.type==='movie'
-      ? `Video qo‘shish: /addvariant ${d.code} ${unitId} Uzbek 720p`
-      : `Serialga epizod qo‘shish: /addunit ${d.code} episode 1 1`;
+      ? `Video qo‘shish uchun /upload buyrug‘ini yuboring.`
+      : `Avval epizod qo‘shing: /addunit ${d.code} episode 1 1, keyin /upload yuboring.`;
     let catalogMessage = '';
     try {
       const result = await publishCatalog(id);
