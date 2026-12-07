@@ -35,7 +35,7 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
     const qualities = [...new Set(variantsResult.rows.map(item => item.quality))].join(', ');
     const username = config.botUsername || bot.botInfo?.username || '';
 
-    const caption = fitCaptionLines([
+    const caption = [
       `🎬 <b>${escapeHtml(content.title)}</b>`,
       '',
       content.year ? `📅 ${content.year}` : null,
@@ -45,7 +45,7 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
       '',
       `🔢 Kino kodi: <code>${escapeHtml(content.code)}</code>`,
       username ? `🤖 <a href="https://t.me/${username}?start=${encodeURIComponent(content.code)}">@${escapeHtml(username)}</a>` : null
-    ], 1024);
+    ].filter(line => line !== null).join('\n');
 
     const extra = { parse_mode: 'HTML' };
 
