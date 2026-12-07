@@ -218,7 +218,7 @@ bot.action(/^variant:(\d+)$/,async ctx=>{
     '',
     `🔢 Kino kodi: <code>${escapeHtml(item.code)}</code>`,
     username ? `🤖 <a href="https://t.me/${username}">@${escapeHtml(username)}</a>` : null
-  ].filter(line=>line !== null).join('\\n');
+  ].filter(line=>line !== null).join('\n');
   try {
     await ctx.telegram.copyMessage(ctx.chat.id,Number(item.source_chat_id),Number(item.source_message_id),{
       caption,parse_mode:'HTML'
