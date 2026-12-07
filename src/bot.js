@@ -196,7 +196,7 @@ bot.action(/^category:(\d+)$/,async ctx=>{
 });
 bot.action(/^unit:(\d+)$/,async ctx=>{
   await ctx.answerCbQuery(); if (!(await checkSubscription(ctx))) return;
-  const unit=await pool.query('SELECT content_id FROM content_units WHERE id=$1',[ctx.match[1]]);
+  const unit=await pool.query("SELECT u.content_id FROM content_units u JOIN contents c ON c.id=u.content_id WHERE u.id=$1 AND c.status='active'",[ctx.match[1]]);
   if (!unit.rowCount) return ctx.reply('Qism yoki epizod topilmadi.');
   return showVariants(ctx,Number(ctx.match[1]),unit.rows[0].content_id);
 });
@@ -207,7 +207,7 @@ bot.action(/^variant:(\d+)$/,async ctx=>{
      FROM media_variants m
      JOIN content_units u ON u.id=m.content_unit_id
      JOIN contents c ON c.id=u.content_id
-     WHERE m.id=$1 AND m.status='available'`,
+     WHERE m.id=$1 AND m.status='available' AND c.status='active'`,
     [ctx.match[1]]
   );
   if (!r.rowCount || !r.rows[0].source_chat_id || !r.rows[0].source_message_id) return ctx.reply('Bu video hozircha mavjud emas.');
