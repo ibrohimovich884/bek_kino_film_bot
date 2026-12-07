@@ -13,6 +13,7 @@ async function launchBotWithRetry() {
   while (true) {
     try {
       await bot.launch({ allowedUpdates: ['message', 'callback_query', 'channel_post'] });
+      server.setReady(true);
       console.log('BEK_KINO_FILM bot ishga tushdi.');
       console.log('Kanal diagnostikasi:\n' + await channelDiagnostics());
       return;
@@ -35,6 +36,7 @@ async function start() {
 
 async function shutdown(signal) {
   console.log(`${signal} qabul qilindi. Xizmat to‘xtatilmoqda...`);
+  server.setReady(false);
   try {
     bot.stop(signal);
   } catch (error) {
