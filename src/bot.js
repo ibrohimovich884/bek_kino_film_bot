@@ -16,7 +16,6 @@ const { contentByCode, publishCatalog } = createCatalogService({
 });
 const adminSessions = createAdminSessionRepository(pool);
 const adminSession = adminSessions.getByTelegramUserId;
-const DEFAULT_CATEGORIES = ['Jangari','Komediya','Drama','Fantastika','Sarguzasht','Qo‘rqinchli','Romantika','Multfilm','Anime','Hujjatli','Oilaviy'];
 const isAdmin = ctx => config.adminIds.includes(ctx.from?.id);
 async function touchUser(ctx) {
   if (!ctx.from) return;
