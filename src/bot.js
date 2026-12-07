@@ -117,6 +117,17 @@ async function publishCatalog(contentId) {
   await pool.query('UPDATE contents SET public_chat_id=$1,public_message_id=$2 WHERE id=$3',[sent.chat.id,sent.message_id,contentId]);
   return { published: true, updated: false, messageId: sent.message_id };
 }
+// Har qanday yangi admin buyrug‘i avvalgi wizardni bekor qiladi.
+// /confirm qoralamani tasdiqlashi kerak, shu sababli u istisno.
+bot.use(async (ctx,next)=>{
+  const text=ctx.message?.text || '';
+  const command=text.match(/^\/([a-z0-9_]+)(?:@\w+)?(?:\s|$)/i)?.[1]?.toLowerCase();
+  if (isAdmin(ctx) && command && !['confirm','cancel'].includes(command)) {
+    await pool.query('DELETE FROM admin_sessions WHERE telegram_user_id=$1',[ctx.from.id]);
+  }
+  return next();
+});
+
 bot.start(async ctx=>{
   await touchUser(ctx);
   if (ctx.startPayload && /^\d{1,8}$/.test(ctx.startPayload)) {
@@ -244,7 +255,8 @@ bot.on('text',async(ctx,next)=>{
         d.quality=value.toLowerCase().endsWith('p') ? value : value+'p';
         await pool.query("UPDATE admin_sessions SET step='upload_video',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",
           [ctx.from.id,JSON.stringify(d)]);
-        return ctx.reply(`✅ Tanlandi: ${d.quality}. Endi videoni oddiy holatda yuboring. Caption yoki kod kerak emas.`);
+        if (d.pending_message_id) return completeUpload(ctx,{...s,data:d},Number(d.pending_message_id),d.pending_file_size || null);
+        return ctx.reply(`✅ Tanlandi: ${d.quality}. Endi videoni yuboring. Caption yoki kod kerak emas.`);
       }
     }
   }
@@ -364,31 +376,29 @@ bot.action(/^uploadlang:(Uzbek|Russian)$/,async ctx=>{
   await ctx.answerCbQuery();
   const s=await adminSession(ctx.from.id);
   if (!s || s.step!=='upload_language') return ctx.reply('Upload jarayoni topilmadi. /upload ni qayta yuboring.');
-  await pool.query("UPDATE admin_sessions SET step='upload_quality',data=data || $2::jsonb,updated_at=NOW() WHERE telegram_user_id=$1",
+  await pool.query("UPDATE admin_sessions SET step='upload_video',data=data || $2::jsonb,updated_at=NOW() WHERE telegram_user_id=$1",
     [ctx.from.id,JSON.stringify({language:ctx.match[1]})]);
-  return ctx.reply('Video sifatini yuboring (masalan: 480p, 720p, 1080p).');
+  return ctx.reply('Endi videoni yuboring. Bot sifatini avtomatik aniqlaydi; aniqlay olmasa, sizdan so‘raydi.');
 });
-async function handleUploadVideo(ctx) {
-  if (!isAdmin(ctx)) return;
-  const s=await adminSession(ctx.from.id);
-  if (!s || s.step!=='upload_video') return;
-  const msg=ctx.message;
-  const file=msg.video || msg.document;
-  if (!file || (msg.document && !msg.document.mime_type?.startsWith('video/'))) {
-    return ctx.reply('Iltimos, videoni video sifatida yoki video fayl (document) qilib yuboring.');
-  }
+function detectVideoQuality(msg,file) {
+  const width=Number(msg.video?.width || file.width || 0);
+  const height=Number(msg.video?.height || file.height || 0);
+  if (!width || !height) return null;
+  return `${Math.min(width,height)}p`;
+}
+
+async function completeUpload(ctx,session,messageId,bytes) {
+  const data=session.data;
   if (!config.archiveChannelId) return ctx.reply('ARCHIVE_CHANNEL_ID sozlanmagan.');
-  const bytes=Number(file.file_size || 0);
-  if (!bytes) return ctx.reply('Telegram video hajmini aniqlamadi. Videoni qayta yuboring.');
-  const mb=Number((bytes/1024/1024).toFixed(2));
+  const size=Number(bytes || 0);
+  const mb=size ? Number((size/1024/1024).toFixed(2)) : null;
   const uploadCode=await uniqueUploadCode(pool);
   const client=await pool.connect();
   let variantId;
   try {
     await client.query('BEGIN');
-    const v=await client.query(
-      "INSERT INTO media_variants (content_unit_id,upload_code,language,quality,status) VALUES ($1,$2,$3,$4,'awaiting_video') RETURNING id",
-      [s.data.unit_id,uploadCode,s.data.language,s.data.quality]);
+    const v=await client.query("INSERT INTO media_variants (content_unit_id,upload_code,language,quality,status) VALUES ($1,$2,$3,$4,'awaiting_video') RETURNING id",
+      [data.unit_id,uploadCode,data.language,data.quality]);
     variantId=v.rows[0].id;
     await client.query('COMMIT');
   } catch(e) {
@@ -397,29 +407,48 @@ async function handleUploadVideo(ctx) {
     throw e;
   } finally { client.release(); }
   try {
-    const copied=await ctx.telegram.copyMessage(config.archiveChannelId,ctx.chat.id,msg.message_id);
-    await pool.query(
-      "UPDATE media_variants SET source_chat_id=$1,source_message_id=$2,file_size_bytes=$3,file_size_mb=$4,status='available',updated_at=NOW() WHERE id=$5",
-      [config.archiveChannelId,copied.message_id,bytes,mb,variantId]);
+    const copied=await ctx.telegram.copyMessage(config.archiveChannelId,ctx.chat.id,messageId);
+    await pool.query("UPDATE media_variants SET source_chat_id=$1,source_message_id=$2,file_size_bytes=$3,file_size_mb=$4,status='available',updated_at=NOW() WHERE id=$5",
+      [config.archiveChannelId,copied.message_id,size || null,mb,variantId]);
     await pool.query('DELETE FROM admin_sessions WHERE telegram_user_id=$1',[ctx.from.id]);
     let catalogNote='Katalog kanali yangilandi.';
     try {
-      const content=await pool.query('SELECT content_id FROM content_units WHERE id=$1',[s.data.unit_id]);
+      const content=await pool.query('SELECT content_id FROM content_units WHERE id=$1',[data.unit_id]);
       if (content.rowCount) await publishCatalog(content.rows[0].content_id);
     } catch (catalogError) {
       console.error('Catalog publish after admin upload failed:',catalogError);
       catalogNote='⚠️ Video arxivlandi, ammo katalog kanalini yangilashda xatolik: '+(catalogError.description || catalogError.message);
     }
-    return ctx.reply(`✅ Video muvaffaqiyatli arxivlandi!\n📦 Hajmi: ${mb} MB\n🌐 Til: ${s.data.language}\n🎞 Sifat: ${s.data.quality}\n${catalogNote}`);
+    return ctx.reply(`✅ Video muvaffaqiyatli arxivlandi!\n📦 Hajmi: ${mb === null ? 'Aniqlanmadi' : mb+' MB'}\n🌐 Til: ${data.language}\n🎞 Sifat: ${data.quality}\n${catalogNote}`);
   } catch(e) {
     console.error('Admin video upload failed:',e);
     await pool.query("UPDATE media_variants SET status='error',updated_at=NOW() WHERE id=$1",[variantId]);
     return ctx.reply('Videoni arxivlash yoki katalogni yangilashda xatolik: '+(e.description || e.message));
   }
 }
-bot.on('video',handleUploadVideo);
-bot.on('document',handleUploadVideo);
 
+async function handleUploadVideo(ctx) {
+  if (!isAdmin(ctx)) return;
+  const s=await adminSession(ctx.from.id);
+  if (!s || !['upload_video','upload_quality'].includes(s.step)) return;
+  const msg=ctx.message;
+  const file=msg.video || msg.document;
+  if (!file || (msg.document && !msg.document.mime_type?.startsWith('video/'))) {
+    return ctx.reply('Iltimos, videoni video sifatida yoki video fayl (document) qilib yuboring.');
+  }
+  const bytes=Number(file.file_size || 0) || null;
+  const quality=detectVideoQuality(msg,file);
+  if (!quality) {
+    const data={...s.data,pending_message_id:msg.message_id,pending_file_size:bytes};
+    await pool.query("UPDATE admin_sessions SET step='upload_quality',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",
+      [ctx.from.id,JSON.stringify(data)]);
+    return ctx.reply('Videoning sifatini avtomatik aniqlay olmadim. Sifatini yuboring (masalan: 480p, 720p, 1080p). Videoni qayta yuborishingiz shart emas.');
+  }
+  const data={...s.data,quality};
+  await pool.query("UPDATE admin_sessions SET step='upload_video',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",
+    [ctx.from.id,JSON.stringify(data)]);
+  return completeUpload(ctx,{...s,data},msg.message_id,bytes);
+}
 bot.command('publish',async ctx=>{
   if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
   const code=(ctx.message.text.split(/\s+/)[1] || '').trim();
