@@ -21,7 +21,7 @@ Node.js + Telegraf + PostgreSQL asosidagi kino/serial Telegram bot.
 - Build Command: `npm install`.
 - Start Command: `npm start`.
 - Environment: `BOT_TOKEN`, `DATABASE_URL`, `ADMIN_IDS` va `ARCHIVE_CHANNEL_ID` majburiy. `CATALOG_CHANNEL_ID`, `SUBSCRIPTION_CHANNEL_ID`, `SUBSCRIPTION_URL`, `BOT_USERNAME` ixtiyoriy.
-- Bot HTTP serverni `0.0.0.0` manzilida Render bergan `PORT` orqali ochadi. Tekshirish manzili: `/health`.
+- Bot HTTP serverni `0.0.0.0` manzilida Render bergan `PORT` orqali ochadi. `/health` — liveness, `/ready` — migratsiyalar va Telegram bot ishga tushganidan keyingi readiness tekshiruvi.
 - Render'da ayni BOT_TOKEN bilan boshqa faol bot nusxasi ishlamasin.
 
 Bot ishga tushganda `src/database/migrations/` ichidagi versiyalangan SQL migratsiyalarni avtomatik bajaradi. Qo‘llangan migratsiyalar `schema_migrations` jadvalida saqlanadi.
