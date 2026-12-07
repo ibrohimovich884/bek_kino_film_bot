@@ -410,7 +410,7 @@ async function handleUploadVideo(ctx) {
       console.error('Catalog publish after admin upload failed:',catalogError);
       catalogNote='⚠️ Video arxivlandi, ammo katalog kanalini yangilashda xatolik: '+(catalogError.description || catalogError.message);
     }
-    return ctx.reply(`✅ Video muvaffaqiyatli arxivlandi!\\n📦 Hajmi: ${mb} MB\\n🌐 Til: ${s.data.language}\\n🎞 Sifat: ${s.data.quality}\\n${catalogNote}`);
+    return ctx.reply(`✅ Video muvaffaqiyatli arxivlandi!\n📦 Hajmi: ${mb} MB\n🌐 Til: ${s.data.language}\n🎞 Sifat: ${s.data.quality}\n${catalogNote}`);
   } catch(e) {
     console.error('Admin video upload failed:',e);
     await pool.query("UPDATE media_variants SET status='error',updated_at=NOW() WHERE id=$1",[variantId]);
