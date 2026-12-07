@@ -40,7 +40,7 @@ Bot ishga tushganda `src/database/schema.sql` migratsiyasini avtomatik bajaradi.
 
 ## Video arxiviga joylash
 
-Admin `/upload` orqali kontent, qism va tilni tanlaydi. So‘ng video yuboradi. Bot sifatni Telegram metadata’sidan aniqlaydi; metadata bo‘lmasa sifatni qo‘lda so‘raydi. Bot videoni yopiq arxiv kanaliga ko‘chiradi, xabar ID sini va mavjud fayl hajmini bazaga yozadi hamda katalog postini yangilaydi.
+Admin `/upload` orqali kontent, qism va tilni tanlaydi. So‘ng video yuboradi. Bot sifatni Telegram metadata’sidan aniqlaydi; metadata bo‘lmasa sifatni qo‘lda so‘raydi. Bot videoni yopiq arxiv kanaliga kino nomi, kino kodi, alohida video kodi, qism/epizod, til, sifat, o‘lcham, davomiylik, fayl hajmi va mavjud format ma’lumotlari yozilgan caption bilan ko‘chiradi. Texnik ma’lumotlarni bazada ham saqlaydi. FPS Telegram metadata’sida berilmagani uchun hozircha aniqlanmagan deb ko‘rsatiladi.
 Video bot serveriga yuklab olinmaydi. Bot admin yuborgan video xabarini `copyMessage` bilan arxiv kanaliga ko‘chiradi va qaytgan xabar ID sini bazaga yozadi. Upload jarayoni `/upload` orqali boshqariladi; caption yoki maxsus kod talab qilinmaydi. Video sifati Telegram metadata’sidagi eni/balandligidan aniqlanadi, aniqlanmasa admin’dan qo‘lda so‘raladi.
 
 ## Kanal ishlamasa
