@@ -443,16 +443,45 @@ bot.command('addunit',async ctx=>{
   return ctx.reply(`✅ Qism/epizod yaratildi. Unit ID: ${unit.rows[0].id}\nVideo qo‘shish uchun /upload buyrug‘ini yuboring.`);
 });
 // Admin videoni botga yuboradi; bot uni arxiv kanaliga ko'chiradi.
+async function showUploadContents(ctx,page=0) {
+  const pageSize=20, offset=page*pageSize;
+  const [r,total]=await Promise.all([
+    pool.query("SELECT id,title,code,type FROM contents WHERE status='active' ORDER BY title LIMIT $1 OFFSET $2",[pageSize,offset]),
+    pool.query("SELECT COUNT(*)::int AS total FROM contents WHERE status='active'")
+  ]);
+  const pages=Math.max(1,Math.ceil(total.rows[0].total/pageSize));
+  if (!r.rowCount && page>0) return showUploadContents(ctx,page-1);
+  if (!r.rowCount) return ctx.reply('Avval /add orqali kontent yarating.');
+  const rows=r.rows.map(c=>[
+    Markup.button.callback(`${c.type==='series'?'📺':'🎬'} ${c.title} · ${c.code}`,`uploadcontent:${c.id}`)
+  ]);
+  const nav=[];
+  if (page>0) nav.push(Markup.button.callback('⬅️ Oldingi','uploadpage:'+(page-1)));
+  nav.push(Markup.button.callback(`${page+1}/${pages}`,'noop'));
+  if (page+1<pages) nav.push(Markup.button.callback('Keyingi ➡️','uploadpage:'+(page+1)));
+  if (nav.length) rows.push(nav);
+  rows.push([Markup.button.callback('❌ Bekor qilish','uploadcancel')]);
+  return ctx.reply('📤 <b>Video qo‘shish</b>\nKerakli film yoki serialni tanlang:',{parse_mode:'HTML',...Markup.inlineKeyboard(rows)});
+}
 bot.command('upload',async ctx=>{
   if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
-  const r=await pool.query("SELECT id,title,code,type FROM contents WHERE status='active' ORDER BY title LIMIT 50");
-  if (!r.rowCount) return ctx.reply('Avval /add orqali kontent yarating.');
   await pool.query(
     "INSERT INTO admin_sessions (telegram_user_id,step,data) VALUES ($1,'upload_content','{}') ON CONFLICT (telegram_user_id) DO UPDATE SET step='upload_content',data='{}',updated_at=NOW()",
     [ctx.from.id]);
-  return ctx.reply('Videoni qaysi kontentga qo‘shamiz?',Markup.inlineKeyboard(r.rows.map(c=>[
-    Markup.button.callback(`${c.type==='series'?'📺':'🎬'} ${c.title} · ${c.code}`,`uploadcontent:${c.id}`)
-  ])));
+  return showUploadContents(ctx,0);
+});
+bot.action(/^uploadpage:(\\d+)$/,async ctx=>{
+  if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
+  const session=await adminSession(ctx.from.id);
+  if (!session || session.step!=='upload_content') return ctx.answerCbQuery('Upload jarayoni tugagan. /upload ni qayta boshlang.',{show_alert:true});
+  await ctx.answerCbQuery();
+  return showUploadContents(ctx,Number(ctx.match[1]));
+});
+bot.action('uploadcancel',async ctx=>{
+  if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
+  await ctx.answerCbQuery('Bekor qilindi');
+  await pool.query('DELETE FROM admin_sessions WHERE telegram_user_id=$1',[ctx.from.id]);
+  return ctx.reply('Upload bekor qilindi.',homeKeyboard());
 });
 bot.action(/^uploadcontent:(\d+)$/,async ctx=>{
   if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
