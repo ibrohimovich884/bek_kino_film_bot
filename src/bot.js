@@ -115,11 +115,11 @@ async function showVariants(ctx,unitId,contentId) {
 async function search(ctx,value) {
   const q=String(value || '').trim();
   if (!q) return ctx.reply('Kino kodini yuboring.');
-  if (!/^\d{1,8}$/.test(q)) return ctx.reply('🔢 Qidiruv faqat kino kodi orqali ishlaydi. Kino kodini yuboring.');
+  if (!/^\d{1,8}$/.test(q)) return ctx.reply('🔢 Qidiruv faqat kino kodi orqali ishlaydi. 1–8 xonali kod yuboring.',homeKeyboard());
   const r=await pool.query("SELECT id,title,code FROM contents WHERE code=$1 AND status='active'",[q]);
   await pool.query('INSERT INTO search_logs (telegram_user_id,content_id,searched_value,found) VALUES ($1,$2,$3,$4)',
     [ctx.from.id,r.rows[0]?.id || null,q,r.rowCount>0]);
-  if (!r.rowCount) return ctx.reply('😕 Hech narsa topilmadi.');
+  if (!r.rowCount) return ctx.reply('😕 Bu kod bo‘yicha kino topilmadi. Kodni tekshirib, qayta yuboring.',homeKeyboard());
   if (r.rowCount>1) return ctx.reply('Natijani tanlang:',Markup.inlineKeyboard(r.rows.map(c=>[
     Markup.button.callback(`${c.title} · ${c.code}`,`content:${c.id}`)
   ])));
@@ -457,11 +457,11 @@ async function showUploadContents(ctx,page=0) {
   ]);
   const nav=[];
   if (page>0) nav.push(Markup.button.callback('⬅️ Oldingi','uploadpage:'+(page-1)));
-  nav.push(Markup.button.callback(`${page+1}/${pages}`,'noop'));
+
   if (page+1<pages) nav.push(Markup.button.callback('Keyingi ➡️','uploadpage:'+(page+1)));
   if (nav.length) rows.push(nav);
   rows.push([Markup.button.callback('❌ Bekor qilish','uploadcancel')]);
-  return ctx.reply('📤 <b>Video qo‘shish</b>\nKerakli film yoki serialni tanlang:',{parse_mode:'HTML',...Markup.inlineKeyboard(rows)});
+  return ctx.reply(`📤 <b>Video qo‘shish</b> · ${page+1}/${pages}\nKerakli film yoki serialni tanlang:`,{parse_mode:'HTML',...Markup.inlineKeyboard(rows)});
 }
 bot.command('upload',async ctx=>{
   if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
@@ -470,7 +470,7 @@ bot.command('upload',async ctx=>{
     [ctx.from.id]);
   return showUploadContents(ctx,0);
 });
-bot.action(/^uploadpage:(\\d+)$/,async ctx=>{
+bot.action(/^uploadpage:(\d+)$/,async ctx=>{
   if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
   const session=await adminSession(ctx.from.id);
   if (!session || session.step!=='upload_content') return ctx.answerCbQuery('Upload jarayoni tugagan. /upload ni qayta boshlang.',{show_alert:true});
