@@ -15,6 +15,26 @@ Bot faqat tarqatish huquqi mavjud bo'lgan video va materiallar bilan ishlatiladi
 Videolar bot serveriga yuklab olinmaydi. Telegram'dagi arxiv xabari copyMessage
 orqali foydalanuvchiga nusxalanadi.
 
+AMALDAGI KOD BO'YICHA ESLATMA (2026-12-07)
+-----------------------------------------
+Ushbu hujjatning ayrim keyingi bo'limlari dastlabki maqsadli arxitekturani
+tasvirlaydi. GitHub'dagi amaldagi kodda video yuklash oqimi quyidagicha:
+
+- Admin /upload buyrug'ini yuboradi.
+- Kontent, qism/epizod va til tanlanadi.
+- Admin videoni botning shaxsiy chatiga yuboradi.
+- Bot Telegram video metadata'sidagi width/height orqali sifatni aniqlaydi;
+  metadata bo'lmasa, admin'dan 480p/720p/1080p kabi qiymatni so'raydi.
+- Bot videoni arxiv kanaliga copyMessage bilan ko'chiradi va qaytgan
+  message_id qiymatini media_variants jadvaliga yozadi.
+- Caption ichida upload_code yozish yoki arxiv kanalidagi channel_post
+  xabarlarini tinglash amaldagi upload jarayoni uchun talab qilinmaydi.
+- Telegram video/document handlerlari src/bot.js ichida ro'yxatdan o'tkazilgan.
+
+Demak, quyidagi eski upload_code + caption orqali arxivga bog'lash tavsiflari
+ma'lumotlar modeli va kelajakdagi variant sifatida qaralsin; amaldagi /upload
+jarayonining qo'llanmasi sifatida ishlatilmasin.
+
 0. ASOSIY ARXITEKTURA QOIDASI — BIR NOM, KO'P VIDEO NUSXA
 --------------------------------------------------------
 Bitta film yoki serial bir nechta alohida video nusxaga ega bo'lishi mumkin.
