@@ -350,8 +350,8 @@ bot.command('confirm',async ctx=>{
 // Admin: kontentni xavfsiz o'chirish (bazada archived holatiga o'tkaziladi).
 bot.command('delete',async ctx=>{
   if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
-  const code=(ctx.message.text.split(/\\s+/)[1] || '').trim();
-  if (!/^\\d{1,8}$/.test(code)) return ctx.reply('Foydalanish: /delete KINO_KODI');
+  const code=(ctx.message.text.split(/\s+/)[1] || '').trim();
+  if (!/^\d{1,8}$/.test(code)) return ctx.reply('Foydalanish: /delete KINO_KODI');
   const result=await pool.query(
     "SELECT id,title,code,type FROM contents WHERE code=$1 AND status='active'",
     [code]
@@ -359,14 +359,14 @@ bot.command('delete',async ctx=>{
   if (!result.rowCount) return ctx.reply('Faol kino yoki serial bu kodi bilan topilmadi.');
   const item=result.rows[0];
   return ctx.reply(
-    `⚠️ O‘chirishni tasdiqlang:\\n\\n${item.type==='series'?'📺':'🎬'} ${item.title}\\n🔢 Kod: ${item.code}\\n\\nKontent foydalanuvchilarga ko‘rinmaydi va katalog postidan olib tashlanadi. Shaxsiy arxivdagi video fayllar saqlanadi.`,
+    `⚠️ O‘chirishni tasdiqlang:\n\n${item.type==='series'?'📺':'🎬'} ${item.title}\n🔢 Kod: ${item.code}\n\nKontent foydalanuvchilarga ko‘rinmaydi va katalog postidan olib tashlanadi. Shaxsiy arxivdagi video fayllar saqlanadi.`,
     Markup.inlineKeyboard([
       [Markup.button.callback('🗑 Ha, o‘chirilsin',`deleteconfirm:${item.id}`)],
       [Markup.button.callback('Bekor qilish','deletecancel')]
     ])
   );
 });
-bot.action(/^deleteconfirm:(\\d+)$/,async ctx=>{
+bot.action(/^deleteconfirm:(\d+)$/,async ctx=>{
   if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
   await ctx.answerCbQuery();
   const result=await pool.query(
@@ -390,7 +390,7 @@ bot.action(/^deleteconfirm:(\\d+)$/,async ctx=>{
     }
   }
   await ctx.editMessageText(
-    `✅ Kontent o‘chirildi: ${item.title} (${item.code}).\\n${catalogNote}\\n🔒 Shaxsiy arxivdagi video fayllar saqlanib qoldi.`
+    `✅ Kontent o‘chirildi: ${item.title} (${item.code}).\n${catalogNote}\n🔒 Shaxsiy arxivdagi video fayllar saqlanib qoldi.`
   );
 });
 bot.action('deletecancel',async ctx=>{
