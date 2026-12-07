@@ -122,8 +122,12 @@ async function publishCatalog(contentId) {
 bot.use(async (ctx,next)=>{
   const text=ctx.message?.text || '';
   const command=text.match(/^\/([a-z0-9_]+)(?:@\w+)?(?:\s|$)/i)?.[1]?.toLowerCase();
-  if (isAdmin(ctx) && command && !['confirm','cancel'].includes(command)) {
-    await pool.query('DELETE FROM admin_sessions WHERE telegram_user_id=$1',[ctx.from.id]);
+  if (isAdmin(ctx) && command && command!=='cancel') {
+    if (command==='confirm') {
+      await pool.query("DELETE FROM admin_sessions WHERE telegram_user_id=$1 AND step<>'confirm'",[ctx.from.id]);
+    } else {
+      await pool.query('DELETE FROM admin_sessions WHERE telegram_user_id=$1',[ctx.from.id]);
+    }
   }
   return next();
 });
