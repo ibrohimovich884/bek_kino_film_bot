@@ -549,10 +549,23 @@ bot.catch((error,ctx)=>{
     for (const name of DEFAULT_CATEGORIES) {
       await pool.query('INSERT INTO categories (name,slug) VALUES ($1,$2) ON CONFLICT (name) DO NOTHING',[name,slugify(name)]);
     }
-    await bot.launch({ allowedUpdates: ['message','callback_query','channel_post'] });
-    console.log('BEK_KINO_FILM bot ishga tushdi.');
-    console.log('Kanal diagnostikasi:\n' + await channelDiagnostics());
-  } catch(e) { console.error('Startup error:',e); process.exit(1); }
+    let delay = 5000;
+    while (true) {
+      try {
+        await bot.launch({ allowedUpdates: ['message','callback_query','channel_post'] });
+        console.log('BEK_KINO_FILM bot ishga tushdi.');
+        console.log('Kanal diagnostikasi:\n' + await channelDiagnostics());
+        break;
+      } catch (e) {
+        console.error(`Telegram ulanish xatosi. ${delay/1000} soniyadan keyin qayta uriniladi:`, e.message);
+        await new Promise(resolve => setTimeout(resolve, delay));
+        delay = Math.min(delay * 2, 60000);
+      }
+    }
+  } catch(e) {
+    console.error('Database startup error:',e);
+    process.exit(1);
+  }
 })();
 process.once('SIGINT',()=>{ bot.stop('SIGINT'); server.close(()=>console.log('HTTP server yopildi.')); });
 process.once('SIGTERM',()=>{ bot.stop('SIGTERM'); server.close(()=>console.log('HTTP server yopildi.')); });
