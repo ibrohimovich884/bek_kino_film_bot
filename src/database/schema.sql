@@ -90,3 +90,12 @@ CREATE INDEX IF NOT EXISTS idx_search_logs_created ON search_logs(created_at);
 -- Mavjud bazalar uchun xavfsiz migratsiya
 ALTER TABLE media_variants ADD COLUMN IF NOT EXISTS file_size_bytes BIGINT;
 ALTER TABLE media_variants ADD COLUMN IF NOT EXISTS file_size_mb NUMERIC(12,2);
+
+
+-- Video texnik metadata'si (eski bazalar uchun ham xavfsiz)
+ALTER TABLE media_variants ADD COLUMN IF NOT EXISTS video_width INTEGER;
+ALTER TABLE media_variants ADD COLUMN IF NOT EXISTS video_height INTEGER;
+ALTER TABLE media_variants ADD COLUMN IF NOT EXISTS duration_seconds INTEGER;
+ALTER TABLE media_variants ADD COLUMN IF NOT EXISTS mime_type TEXT;
+ALTER TABLE media_variants ADD COLUMN IF NOT EXISTS file_name TEXT;
+ALTER TABLE media_variants ADD COLUMN IF NOT EXISTS fps NUMERIC(7,3);
