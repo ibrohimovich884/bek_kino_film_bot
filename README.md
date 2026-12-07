@@ -21,10 +21,10 @@ Node.js + Telegraf + PostgreSQL asosidagi kino/serial Telegram bot.
 - Build Command: `npm install`.
 - Start Command: `npm start`.
 - Environment: `BOT_TOKEN`, `DATABASE_URL`, `ADMIN_IDS` va `ARCHIVE_CHANNEL_ID` majburiy. `CATALOG_CHANNEL_ID`, `SUBSCRIPTION_CHANNEL_ID`, `SUBSCRIPTION_URL`, `BOT_USERNAME` ixtiyoriy.
-- Bot HTTP serverni `0.0.0.0` manzilida Render bergan `PORT` orqali ochadi. Tekshirish manzili: `/health`.
+- Bot HTTP serverni `0.0.0.0` manzilida Render bergan `PORT` orqali ochadi. `/health` — liveness, `/ready` — migratsiyalar va Telegram bot ishga tushganidan keyingi readiness tekshiruvi.
 - Render'da ayni BOT_TOKEN bilan boshqa faol bot nusxasi ishlamasin.
 
-Bot ishga tushganda `src/database/schema.sql` migratsiyasini avtomatik bajaradi.
+Bot ishga tushganda `src/database/migrations/` ichidagi versiyalangan SQL migratsiyalarni avtomatik bajaradi. Qo‘llangan migratsiyalar `schema_migrations` jadvalida saqlanadi.
 
 ## Admin buyruqlari
 
@@ -55,3 +55,11 @@ Video bot serveriga yuklab olinmaydi. Bot admin yuborgan video xabarini `copyMes
 - `.env` va bot tokenini GitHub'ga yubormang.
 - Faqat tarqatish huquqi mavjud kontentni joylang.
 - Bot admin yuborgan videoni o‘zi arxiv kanaliga ko‘chiradi; arxiv kanalidagi eski caption-kod usuli ishlatilmaydi.
+
+
+## Arxitektura va testlar
+
+- Modulli monolit: `src/services/` biznes amallari, `src/repositories/` ma'lumotlar bazasi kirish qatlami, `src/keyboards/` Telegram menyulari, `src/utils/` sof yordamchi funksiyalar uchun.
+- Arxitektura qarorlari: `ARCHITECTURE.md`.
+- Unit testlarni ishga tushirish: `npm test`.
+- Yangi DB o‘zgarishlari uchun yangi raqamlangan migration fayl qo‘shiladi; qo‘llangan migration fayllarini qayta tahrirlamang.

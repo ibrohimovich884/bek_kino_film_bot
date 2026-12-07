@@ -1,14 +1,22 @@
 const { Telegraf, Markup } = require('telegraf');
-const server = require('./server');
 const config = require('./config');
-const { pool, initDatabase } = require('./db');
+const { pool } = require('./db');
 const { uniqueContentId, uniqueUploadCode, slugify } = require('./utils');
+const { escapeHtml, fitCaptionLines, formatDuration } = require('./utils/telegram');
+const { homeKeyboard } = require('./keyboards/mainMenu');
+const { detectVideoQuality, extractVideoMetadata } = require('./services/videoMetadata');
+const { createSubscriptionService } = require('./services/subscriptionService');
+const { createCatalogService } = require('./services/catalogService');
+const { createAdminSessionRepository } = require('./repositories/adminSessionRepository');
 
 const bot = new Telegraf(config.botToken);
-const DEFAULT_CATEGORIES = ['Jangari','Komediya','Drama','Fantastika','Sarguzasht','Qo‘rqinchli','Romantika','Multfilm','Anime','Hujjatli','Oilaviy'];
+const { subscribed, checkSubscription } = createSubscriptionService({ config, Markup });
+const { contentByCode, publishCatalog } = createCatalogService({
+  pool, config, bot, Markup, escapeHtml, fitCaptionLines
+});
+const adminSessions = createAdminSessionRepository(pool);
+const adminSession = adminSessions.getByTelegramUserId;
 const isAdmin = ctx => config.adminIds.includes(ctx.from?.id);
-const escapeHtml = value => String(value ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-
 async function touchUser(ctx) {
   if (!ctx.from) return;
   await pool.query(
@@ -18,31 +26,10 @@ async function touchUser(ctx) {
     [ctx.from.id,ctx.from.first_name || null,ctx.from.username || null]
   );
 }
-async function subscribed(ctx) {
-  if (!config.subscriptionChannelId) return true;
-  try {
-    const m = await ctx.telegram.getChatMember(config.subscriptionChannelId,ctx.from.id);
-    return ['creator','administrator','member'].includes(m.status) || (m.status==='restricted' && m.is_member);
-  } catch (e) {
-    console.error('Subscription check:',e.message);
-    return false;
-  }
-}
-async function checkSubscription(ctx) {
-  if (await subscribed(ctx)) return true;
-  const buttons=[];
-  if (config.subscriptionUrl) buttons.push([Markup.button.url('📢 Kanalga obuna bo‘lish',config.subscriptionUrl)]);
-  buttons.push([Markup.button.callback('🔄 Obunani tekshirish','subscription:check')]);
-  await ctx.reply('Botdan foydalanish uchun majburiy kanalga obuna bo‘ling.',Markup.inlineKeyboard(buttons));
-  return false;
-}
-async function contentByCode(code) {
-  const r=await pool.query(
-    `SELECT c.*,COALESCE(array_agg(DISTINCT cat.name) FILTER (WHERE cat.name IS NOT NULL),'{}') categories
-     FROM contents c LEFT JOIN content_categories cc ON cc.content_id=c.id
-     LEFT JOIN categories cat ON cat.id=cc.category_id
-     WHERE c.code=$1 AND c.status='active' GROUP BY c.id`,[code]);
-  return r.rows[0] || null;
+async function sendHome(ctx) {
+  return ctx.reply('🎬 <b>BEK KINO FILM</b>\n\nKino kodini yuboring yoki quyidagi bo‘limlardan birini tanlang.',{
+    parse_mode:'HTML',...homeKeyboard()
+  });
 }
 async function showContent(ctx,content) {
   if (!content) return ctx.reply('Kontent topilmadi.');
@@ -50,7 +37,7 @@ async function showContent(ctx,content) {
     `SELECT u.*,COUNT(v.id) FILTER (WHERE v.status='available')::int AS available_count
      FROM content_units u LEFT JOIN media_variants v ON v.content_unit_id=u.id
      WHERE u.content_id=$1 GROUP BY u.id ORDER BY u.sort_order,u.id`,[content.id]);
-  const caption=[
+  const caption=fitCaptionLines([
     `🎬 <b>${escapeHtml(content.title)}</b>`,
     content.original_title ? `🌐 ${escapeHtml(content.original_title)}` : null,
     content.year ? `📅 ${content.year}` : null,
@@ -58,64 +45,45 @@ async function showContent(ctx,content) {
     `🏷 ${(content.categories || []).map(escapeHtml).join(', ') || 'Kategoriya yo‘q'}`,
     `🔢 Kod: <code>${content.code}</code>`,
     content.description ? escapeHtml(content.description) : null
-  ].filter(Boolean).join('\n');
-  const buttons=units.rows.map(u=>{
+  ],1024);
+  const availableUnits=units.rows.filter(u=>u.available_count>0);
+  const buttons=availableUnits.map(u=>{
     const label=u.unit_type==='episode' ? `S${u.season_number} · E${u.episode_number}${u.title ? ' — '+u.title : ''}`
       : u.unit_type==='movie_part' ? `${u.part_number}-qism${u.title ? ' — '+u.title : ''}`
       : '▶️ Filmni ko‘rish';
     return [Markup.button.callback(label,`unit:${u.id}`)];
   });
-  const keyboard=Markup.inlineKeyboard(buttons.length ? buttons : [[Markup.button.callback('Video hali qo‘shilmagan','noop')]]);
+  const keyboard=Markup.inlineKeyboard([
+    ...(buttons.length ? buttons : [[Markup.button.callback('Video hali qo‘shilmagan','noop')]]),
+    [Markup.button.callback('🏠 Bosh menyu','home')]
+  ]);
   return ctx.replyWithPhoto(content.poster_file_id,{caption,parse_mode:'HTML',...keyboard});
 }
-async function showVariants(ctx,unitId) {
-  const r=await pool.query('SELECT id,language,quality,status,file_size_mb FROM media_variants WHERE content_unit_id=$1 ORDER BY language,quality',[unitId]);
-  if (!r.rowCount) return ctx.reply('Bu qism/epizod uchun video varianti yo‘q.');
-  return ctx.reply('Til va sifatni tanlang:',Markup.inlineKeyboard(r.rows.map(v=>[
-    Markup.button.callback(`${v.language} · ${v.quality}${v.file_size_mb !== null ? ` · ${Number(v.file_size_mb).toLocaleString('en-US')} MB` : ''}${v.status==='available'?'':' (kutilmoqda)'}`,
-      v.status==='available' ? `variant:${v.id}` : 'noop')
-  ])));
+async function showVariants(ctx,unitId,contentId) {
+  const r=await pool.query("SELECT id,language,quality,file_size_mb FROM media_variants WHERE content_unit_id=$1 AND status='available' ORDER BY language,quality",[unitId]);
+  if (!r.rowCount) return ctx.reply('Bu qism/epizod uchun video varianti yo‘q.',Markup.inlineKeyboard([[Markup.button.callback('⬅️ Kontentga qaytish',`content:${contentId}`)],[Markup.button.callback('🏠 Bosh menyu','home')]]));
+  return ctx.reply('🎞 Kerakli til va sifatni tanlang:',Markup.inlineKeyboard([
+    ...r.rows.map(v=>[
+      Markup.button.callback(`${v.language} · ${v.quality}${v.file_size_mb !== null ? ` · ${Number(v.file_size_mb).toLocaleString('en-US')} MB` : ''}`,
+        `variant:${v.id}`)
+    ]),
+    [Markup.button.callback('⬅️ Kontentga qaytish',`content:${contentId}`)],
+    [Markup.button.callback('🏠 Bosh menyu','home')]
+  ]));
 }
 async function search(ctx,value) {
   const q=String(value || '').trim();
   if (!q) return ctx.reply('Kino kodini yuboring.');
-  if (!/^\d{1,8}$/.test(q)) return ctx.reply('🔢 Qidiruv faqat kino kodi orqali ishlaydi. Kino kodini yuboring.');
+  if (!/^\d{1,8}$/.test(q)) return ctx.reply('🔢 Qidiruv faqat kino kodi orqali ishlaydi. 1–8 xonali kod yuboring.',homeKeyboard());
   const r=await pool.query("SELECT id,title,code FROM contents WHERE code=$1 AND status='active'",[q]);
   await pool.query('INSERT INTO search_logs (telegram_user_id,content_id,searched_value,found) VALUES ($1,$2,$3,$4)',
     [ctx.from.id,r.rows[0]?.id || null,q,r.rowCount>0]);
-  if (!r.rowCount) return ctx.reply('😕 Hech narsa topilmadi.');
+  if (!r.rowCount) return ctx.reply('😕 Bu kod bo‘yicha kino topilmadi. Kodni tekshirib, qayta yuboring.',homeKeyboard());
   if (r.rowCount>1) return ctx.reply('Natijani tanlang:',Markup.inlineKeyboard(r.rows.map(c=>[
     Markup.button.callback(`${c.title} · ${c.code}`,`content:${c.id}`)
   ])));
   const c=await contentByCode(r.rows[0].code);
   return showContent(ctx,c);
-}
-async function publishCatalog(contentId) {
-  if (!config.catalogChannelId) return { published: false, reason: 'CATALOG_CHANNEL_ID sozlanmagan' };
-  const r=await pool.query(
-    `SELECT c.*,COALESCE(array_agg(DISTINCT cat.name) FILTER (WHERE cat.name IS NOT NULL),'{}') categories
-     FROM contents c LEFT JOIN content_categories cc ON cc.content_id=c.id
-     LEFT JOIN categories cat ON cat.id=cc.category_id WHERE c.id=$1 GROUP BY c.id`,[contentId]);
-  const c=r.rows[0];
-  if (!c) throw new Error('Kontent bazadan topilmadi.');
-  const v=await pool.query(
-    `SELECT DISTINCT language,quality,file_size_mb FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id
-     WHERE u.content_id=$1 AND m.status='available' ORDER BY language,quality`,[contentId]);
-  const langs=[...new Set(v.rows.map(x=>x.language))].join(', ');
-  const qualities=[...new Set(v.rows.map(x=>x.quality))].join(', ');
-  const variants=v.rows.map(x=>`• ${x.language} · ${x.quality}${x.file_size_mb !== null ? ` · ${Number(x.file_size_mb).toLocaleString('en-US')} MB` : ''}`).join('\n');
-  const caption=[`🎬 ${c.title}`,c.year ? `📅 ${c.year}` : null,
-    `🏷 ${c.categories.join(', ')}`,`🌐 ${langs || 'Video tayyorlanmoqda'}`,
-    qualities ? `🎞 ${qualities}` : null,variants ? `📦 Hajmi:\n${variants}` : null,`🔢 Kod: ${c.code}`].filter(Boolean).join('\n');
-  const username=config.botUsername || bot.botInfo?.username || '';
-  const extra=username ? Markup.inlineKeyboard([[Markup.button.url('🤖 Botda ochish',`https://t.me/${username}?start=${c.code}`)]]) : {};
-  if (c.public_message_id) {
-    await bot.telegram.editMessageCaption(config.catalogChannelId,Number(c.public_message_id),undefined,caption,extra);
-    return { published: true, updated: true };
-  }
-  const sent=await bot.telegram.sendPhoto(config.catalogChannelId,c.poster_file_id,{caption,...extra});
-  await pool.query('UPDATE contents SET public_chat_id=$1,public_message_id=$2 WHERE id=$3',[sent.chat.id,sent.message_id,contentId]);
-  return { published: true, updated: false, messageId: sent.message_id };
 }
 // Har qanday yangi admin buyrug‘i avvalgi wizardni bekor qiladi.
 // /confirm qoralamani tasdiqlashi kerak, shu sababli u istisno.
@@ -138,10 +106,26 @@ bot.start(async ctx=>{
     if (!(await checkSubscription(ctx))) return;
     return search(ctx,ctx.startPayload);
   }
-  return ctx.reply('🎬 <b>BEK KINO FILM</b> botiga xush kelibsiz!\nKino kodini yuboring.\n/categories — kategoriyalar', {parse_mode:'HTML'});
+  return sendHome(ctx);
 });
-bot.command('help',ctx=>ctx.reply('Yordam:\n• Kino kodini yuboring\n• /categories — kategoriyalar\n• /new — yangi kontent'));
-bot.command('search',ctx=>ctx.reply('Kino kodini yuboring. Qidiruv faqat kod orqali ishlaydi.'));
+bot.command('help',async ctx=>{
+  if (!(await checkSubscription(ctx))) return;
+  return ctx.reply('ℹ️ <b>Botdan foydalanish</b>\n1. Kino kodini yuboring.\n2. Qism yoki epizodni tanlang.\n3. Til va sifatni tanlang.\n4. Video avtomatik yuboriladi.\n\nKategoriyalar va yangi kinolarni menyudan ochishingiz mumkin.',{parse_mode:'HTML',...homeKeyboard()});
+});
+bot.command('search',ctx=>ctx.reply('🔢 Kino kodini yuboring. Qidiruv faqat kod orqali ishlaydi.',homeKeyboard()));
+bot.action('home',async ctx=>{
+  await ctx.answerCbQuery();
+  if (!(await checkSubscription(ctx))) return;
+  return sendHome(ctx);
+});
+bot.action('home:search',async ctx=>{
+  await ctx.answerCbQuery();
+  return ctx.reply('🔢 Kino kodini yuboring (1–8 raqam).',homeKeyboard());
+});
+bot.action('home:help',async ctx=>{
+  await ctx.answerCbQuery();
+  return ctx.reply('ℹ️ <b>Botdan foydalanish</b>\n1. Kino kodini yuboring.\n2. Qism yoki epizodni tanlang.\n3. Til va sifatni tanlang.\n4. Video avtomatik yuboriladi.',{parse_mode:'HTML',...homeKeyboard()});
+});
 bot.command('categories',async ctx=>{
   if (!(await checkSubscription(ctx))) return;
   const r=await pool.query(`SELECT cat.id,cat.name FROM categories cat
@@ -150,13 +134,43 @@ bot.command('categories',async ctx=>{
     WHERE c.status='active'
     GROUP BY cat.id,cat.name ORDER BY cat.name`);
   if (!r.rowCount) return ctx.reply('Kategoriyalar hali yo‘q.');
-  return ctx.reply('Kategoriyani tanlang:',Markup.inlineKeyboard(r.rows.map(c=>[Markup.button.callback(c.name,`category:${c.id}`)])));
+  return ctx.reply('📂 Kategoriyani tanlang:',Markup.inlineKeyboard([
+    ...r.rows.map(c=>[Markup.button.callback(c.name,`category:${c.id}`)]),
+    [Markup.button.callback('🏠 Bosh menyu','home')]
+  ]));
 });
 bot.command('new',async ctx=>{
   if (!(await checkSubscription(ctx))) return;
   const r=await pool.query("SELECT id,title,code FROM contents WHERE status='active' ORDER BY created_at DESC LIMIT 10");
   if (!r.rowCount) return ctx.reply('Hozircha kontent yo‘q.');
-  return ctx.reply('Yangi qo‘shilganlar:',Markup.inlineKeyboard(r.rows.map(c=>[Markup.button.callback(`${c.title} · ${c.code}`,`content:${c.id}`)])));
+  return ctx.reply('🆕 Yangi qo‘shilganlar:',Markup.inlineKeyboard([
+    ...r.rows.map(c=>[Markup.button.callback(`${c.title} · ${c.code}`,`content:${c.id}`)]),
+    [Markup.button.callback('🏠 Bosh menyu','home')]
+  ]));
+});
+bot.action('home:categories',async ctx=>{
+  await ctx.answerCbQuery();
+  if (!(await checkSubscription(ctx))) return;
+  const r=await pool.query(`SELECT cat.id,cat.name FROM categories cat
+    JOIN content_categories cc ON cc.category_id=cat.id
+    JOIN contents c ON c.id=cc.content_id
+    WHERE c.status='active'
+    GROUP BY cat.id,cat.name ORDER BY cat.name`);
+  if (!r.rowCount) return ctx.reply('Kategoriyalar hali yo‘q.',homeKeyboard());
+  return ctx.reply('📂 Kategoriyani tanlang:',Markup.inlineKeyboard([
+    ...r.rows.map(c=>[Markup.button.callback(c.name,`category:${c.id}`)]),
+    [Markup.button.callback('🏠 Bosh menyu','home')]
+  ]));
+});
+bot.action('home:new',async ctx=>{
+  await ctx.answerCbQuery();
+  if (!(await checkSubscription(ctx))) return;
+  const r=await pool.query("SELECT id,title,code FROM contents WHERE status='active' ORDER BY created_at DESC LIMIT 10");
+  if (!r.rowCount) return ctx.reply('Hozircha kontent yo‘q.',homeKeyboard());
+  return ctx.reply('🆕 Yangi qo‘shilganlar:',Markup.inlineKeyboard([
+    ...r.rows.map(c=>[Markup.button.callback(`${c.title} · ${c.code}`,`content:${c.id}`)]),
+    [Markup.button.callback('🏠 Bosh menyu','home')]
+  ]));
 });
 bot.action('subscription:check',async ctx=>{
   if (await subscribed(ctx)) { await ctx.answerCbQuery('Obuna tasdiqlandi'); return ctx.reply('✅ Endi kino kodini yuboring.'); }
@@ -174,16 +188,22 @@ bot.action(/^category:(\d+)$/,async ctx=>{
     `SELECT c.id,c.title,c.code FROM contents c JOIN content_categories cc ON cc.content_id=c.id
      WHERE cc.category_id=$1 AND c.status='active' ORDER BY c.title LIMIT 30`,[ctx.match[1]]);
   if (!r.rowCount) return ctx.reply('Bu kategoriyada kontent yo‘q.');
-  return ctx.reply('Natijalar:',Markup.inlineKeyboard(r.rows.map(c=>[Markup.button.callback(`${c.title} · ${c.code}`,`content:${c.id}`)])));
+  return ctx.reply('Natijalar:',Markup.inlineKeyboard([
+    ...r.rows.map(c=>[Markup.button.callback(`${c.title} · ${c.code}`,`content:${c.id}`)]),
+    [Markup.button.callback('⬅️ Kategoriyalar','home:categories')],
+    [Markup.button.callback('🏠 Bosh menyu','home')]
+  ]));
 });
 bot.action(/^unit:(\d+)$/,async ctx=>{
   await ctx.answerCbQuery(); if (!(await checkSubscription(ctx))) return;
-  return showVariants(ctx,Number(ctx.match[1]));
+  const unit=await pool.query('SELECT content_id FROM content_units WHERE id=$1',[ctx.match[1]]);
+  if (!unit.rowCount) return ctx.reply('Qism yoki epizod topilmadi.');
+  return showVariants(ctx,Number(ctx.match[1]),unit.rows[0].content_id);
 });
 bot.action(/^variant:(\d+)$/,async ctx=>{
   await ctx.answerCbQuery(); if (!(await checkSubscription(ctx))) return;
   const r=await pool.query("SELECT source_chat_id,source_message_id FROM media_variants WHERE id=$1 AND status='available'",[ctx.match[1]]);
-  if (!r.rowCount) return ctx.reply('Bu video hozircha mavjud emas.');
+  if (!r.rowCount || !r.rows[0].source_chat_id || !r.rows[0].source_message_id) return ctx.reply('Bu video hozircha mavjud emas.');
   try { await ctx.telegram.copyMessage(ctx.chat.id,Number(r.rows[0].source_chat_id),Number(r.rows[0].source_message_id)); }
   catch(e) { console.error('copyMessage error:',e.message); await ctx.reply('Videoni yuborishda xatolik. Keyinroq urinib ko‘ring.'); }
 });
@@ -207,10 +227,6 @@ bot.action(/^addtype:(movie|series)$/,async ctx=>{
     [ctx.from.id,JSON.stringify({type:ctx.match[1]})]);
   return ctx.reply('Kontent nomini yuboring:');
 });
-async function adminSession(id) {
-  const r=await pool.query('SELECT step,data FROM admin_sessions WHERE telegram_user_id=$1',[id]);
-  return r.rows[0] || null;
-}
 bot.on('photo',async(ctx,next)=>{
   if (!isAdmin(ctx)) return next();
   const s=await adminSession(ctx.from.id);
@@ -326,27 +342,74 @@ bot.command('addunit',async ctx=>{
   if (!c.rowCount) return ctx.reply('Kontent kodi topilmadi.');
   const titleStart=kind==='part'?4:5;
   const title=p.slice(titleStart).join(' ') || null;
+  const contentId=c.rows[0].id;
+  const isPart=kind==='part' && c.rows[0].type==='movie' && /^\d+$/.test(p[3]||'');
+  const isEpisode=kind==='episode' && c.rows[0].type==='series' && /^\d+$/.test(p[3]||'') && /^\d+$/.test(p[4]||'');
+  if (!isPart && !isEpisode) return ctx.reply('Kontent turi yoki qism/fasl/epizod raqami noto‘g‘ri.');
+  const client=await pool.connect();
   let unit;
-  if (kind==='part' && c.rows[0].type==='movie' && /^\d+$/.test(p[3]||'')) {
-    unit=await pool.query("INSERT INTO content_units (content_id,unit_type,part_number,title,sort_order) VALUES ($1,'movie_part',$2,$3,$2) RETURNING id",
-      [c.rows[0].id,Number(p[3]),title]);
-  } else if (kind==='episode' && c.rows[0].type==='series' && /^\d+$/.test(p[3]||'') && /^\d+$/.test(p[4]||'')) {
-    unit=await pool.query("INSERT INTO content_units (content_id,unit_type,season_number,episode_number,title,sort_order) VALUES ($1,'episode',$2,$3,$4,$3) RETURNING id",
-      [c.rows[0].id,Number(p[3]),Number(p[4]),title]);
-  } else return ctx.reply('Kontent turi yoki qism/fasl/epizod raqami noto‘g‘ri.');
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock($1)',[contentId]);
+    const duplicate=isPart
+      ? await client.query("SELECT id FROM content_units WHERE content_id=$1 AND unit_type='movie_part' AND part_number=$2",[contentId,Number(p[3])])
+      : await client.query("SELECT id FROM content_units WHERE content_id=$1 AND unit_type='episode' AND season_number=$2 AND episode_number=$3",[contentId,Number(p[3]),Number(p[4])]);
+    if (duplicate.rowCount) {
+      await client.query('ROLLBACK');
+      return ctx.reply('Bu qism yoki epizod avval yaratilgan. Takroriy yozuv yaratilmadi.');
+    }
+    unit=isPart
+      ? await client.query("INSERT INTO content_units (content_id,unit_type,part_number,title,sort_order) VALUES ($1,'movie_part',$2,$3,$2) RETURNING id",[contentId,Number(p[3]),title])
+      : await client.query("INSERT INTO content_units (content_id,unit_type,season_number,episode_number,title,sort_order) VALUES ($1,'episode',$2,$3,$4,$3) RETURNING id",[contentId,Number(p[3]),Number(p[4]),title]);
+    await client.query('COMMIT');
+  } catch(error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
   return ctx.reply(`✅ Qism/epizod yaratildi. Unit ID: ${unit.rows[0].id}\nVideo qo‘shish uchun /upload buyrug‘ini yuboring.`);
 });
 // Admin videoni botga yuboradi; bot uni arxiv kanaliga ko'chiradi.
+async function showUploadContents(ctx,page=0) {
+  const pageSize=20, offset=page*pageSize;
+  const [r,total]=await Promise.all([
+    pool.query("SELECT id,title,code,type FROM contents WHERE status='active' ORDER BY title LIMIT $1 OFFSET $2",[pageSize,offset]),
+    pool.query("SELECT COUNT(*)::int AS total FROM contents WHERE status='active'")
+  ]);
+  const pages=Math.max(1,Math.ceil(total.rows[0].total/pageSize));
+  if (!r.rowCount && page>0) return showUploadContents(ctx,page-1);
+  if (!r.rowCount) return ctx.reply('Avval /add orqali kontent yarating.');
+  const rows=r.rows.map(c=>[
+    Markup.button.callback(`${c.type==='series'?'📺':'🎬'} ${c.title} · ${c.code}`,`uploadcontent:${c.id}`)
+  ]);
+  const nav=[];
+  if (page>0) nav.push(Markup.button.callback('⬅️ Oldingi','uploadpage:'+(page-1)));
+
+  if (page+1<pages) nav.push(Markup.button.callback('Keyingi ➡️','uploadpage:'+(page+1)));
+  if (nav.length) rows.push(nav);
+  rows.push([Markup.button.callback('❌ Bekor qilish','uploadcancel')]);
+  return ctx.reply(`📤 <b>Video qo‘shish</b> · ${page+1}/${pages}\nKerakli film yoki serialni tanlang:`,{parse_mode:'HTML',...Markup.inlineKeyboard(rows)});
+}
 bot.command('upload',async ctx=>{
   if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
-  const r=await pool.query("SELECT id,title,code,type FROM contents WHERE status='active' ORDER BY title LIMIT 50");
-  if (!r.rowCount) return ctx.reply('Avval /add orqali kontent yarating.');
   await pool.query(
     "INSERT INTO admin_sessions (telegram_user_id,step,data) VALUES ($1,'upload_content','{}') ON CONFLICT (telegram_user_id) DO UPDATE SET step='upload_content',data='{}',updated_at=NOW()",
     [ctx.from.id]);
-  return ctx.reply('Videoni qaysi kontentga qo‘shamiz?',Markup.inlineKeyboard(r.rows.map(c=>[
-    Markup.button.callback(`${c.type==='series'?'📺':'🎬'} ${c.title} · ${c.code}`,`uploadcontent:${c.id}`)
-  ])));
+  return showUploadContents(ctx,0);
+});
+bot.action(/^uploadpage:(\d+)$/,async ctx=>{
+  if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
+  const session=await adminSession(ctx.from.id);
+  if (!session || session.step!=='upload_content') return ctx.answerCbQuery('Upload jarayoni tugagan. /upload ni qayta boshlang.',{show_alert:true});
+  await ctx.answerCbQuery();
+  return showUploadContents(ctx,Number(ctx.match[1]));
+});
+bot.action('uploadcancel',async ctx=>{
+  if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
+  await ctx.answerCbQuery('Bekor qilindi');
+  await pool.query('DELETE FROM admin_sessions WHERE telegram_user_id=$1',[ctx.from.id]);
+  return ctx.reply('Upload bekor qilindi.',homeKeyboard());
 });
 bot.action(/^uploadcontent:(\d+)$/,async ctx=>{
   if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
@@ -388,29 +451,6 @@ bot.action(/^uploadlang:(Uzbek|Russian)$/,async ctx=>{
     [ctx.from.id,JSON.stringify({language:ctx.match[1]})]);
   return ctx.reply('Endi videoni yuboring. Bot sifatini avtomatik aniqlaydi; aniqlay olmasa, sizdan so‘raydi.');
 });
-function detectVideoQuality(msg,file) {
-  const width=Number(msg.video?.width || file.width || 0);
-  const height=Number(msg.video?.height || file.height || 0);
-  if (!width || !height) return null;
-  return `${Math.min(width,height)}p`;
-}
-
-function extractVideoMetadata(msg,file) {
-  return {
-    width:Number(msg.video?.width || file.width || 0) || null,
-    height:Number(msg.video?.height || file.height || 0) || null,
-    duration:Number(msg.video?.duration || file.duration || 0) || null,
-    mimeType:file.mime_type || null,
-    fileName:file.file_name || null,
-    fps:null
-  };
-}
-function formatDuration(seconds) {
-  if (!seconds) return 'Aniqlanmadi';
-  const h=Math.floor(seconds/3600),m=Math.floor((seconds%3600)/60),s=seconds%60;
-  return h ? [h,m,s].map(x=>String(x).padStart(2,'0')).join(':')
-    : [m,s].map(x=>String(x).padStart(2,'0')).join(':');
-}
 async function completeUpload(ctx,session,messageId,bytes,metadata={}) {
   const data=session.data;
   if (!config.archiveChannelId) return ctx.reply('ARCHIVE_CHANNEL_ID sozlanmagan.');
@@ -425,10 +465,11 @@ async function completeUpload(ctx,session,messageId,bytes,metadata={}) {
       [data.unit_id,data.language,data.quality]
     );
     if (existing.rowCount) {
-      if (existing.rows[0].status!=='error') {
+      if (existing.rows[0].status==='available') {
         await client.query('ROLLBACK');
         return ctx.reply('Bu qismda shu til va sifatdagi video varianti allaqachon mavjud.');
       }
+      // Jarayon oldin uzilgan bo‘lsa, shu variant yozuvini qayta ishlatamiz.
       variantId=existing.rows[0].id;
       await client.query(
         "UPDATE media_variants SET status='awaiting_video',source_chat_id=NULL,source_message_id=NULL,updated_at=NOW() WHERE id=$1",
@@ -461,7 +502,7 @@ async function completeUpload(ctx,session,messageId,bytes,metadata={}) {
     const resolution=metadata.width && metadata.height
       ? `${metadata.width}×${metadata.height} (${Math.min(metadata.width,metadata.height)}p)`
       : data.quality;
-    const archiveCaption=[
+    const archiveCaption=fitCaptionLines([
       `🎬 <b>${escapeHtml(item.title)}</b>`,
       `🔢 Kino kodi: <code>${escapeHtml(item.code)}</code>`,
       `🆔 Video kodi: <code>${escapeHtml(item.upload_code)}</code>`,
@@ -474,7 +515,7 @@ async function completeUpload(ctx,session,messageId,bytes,metadata={}) {
       metadata.mimeType ? `🗂 Format: ${escapeHtml(metadata.mimeType)}` : null,
       metadata.fileName ? `📄 Fayl: ${escapeHtml(metadata.fileName)}` : null,
       `🎥 FPS: ${metadata.fps ? metadata.fps : 'Telegram metadata’sida mavjud emas'}`
-    ].filter(Boolean).join('\n');
+    ],1024);
     const copied=await ctx.telegram.copyMessage(config.archiveChannelId,ctx.chat.id,messageId,{
       caption:archiveCaption,parse_mode:'HTML'
     });
@@ -598,29 +639,4 @@ bot.catch((error,ctx)=>{
   console.error('Bot error:',error);
   if (ctx?.reply) ctx.reply('Xatolik yuz berdi. Keyinroq urinib ko‘ring.').catch(()=>{});
 });
-(async()=>{
-  try {
-    await initDatabase();
-    for (const name of DEFAULT_CATEGORIES) {
-      await pool.query('INSERT INTO categories (name,slug) VALUES ($1,$2) ON CONFLICT (name) DO NOTHING',[name,slugify(name)]);
-    }
-    let delay = 5000;
-    while (true) {
-      try {
-        await bot.launch({ allowedUpdates: ['message','callback_query','channel_post'] });
-        console.log('BEK_KINO_FILM bot ishga tushdi.');
-        console.log('Kanal diagnostikasi:\n' + await channelDiagnostics());
-        break;
-      } catch (e) {
-        console.error(`Telegram ulanish xatosi. ${delay/1000} soniyadan keyin qayta uriniladi:`, e.message);
-        await new Promise(resolve => setTimeout(resolve, delay));
-        delay = Math.min(delay * 2, 60000);
-      }
-    }
-  } catch(e) {
-    console.error('Database startup error:',e);
-    process.exit(1);
-  }
-})();
-process.once('SIGINT',()=>{ bot.stop('SIGINT'); server.close(()=>console.log('HTTP server yopildi.')); });
-process.once('SIGTERM',()=>{ bot.stop('SIGTERM'); server.close(()=>console.log('HTTP server yopildi.')); });
+module.exports = { bot, channelDiagnostics };
