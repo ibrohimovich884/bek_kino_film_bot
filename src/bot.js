@@ -400,18 +400,35 @@ async function completeUpload(ctx,session,messageId,bytes) {
   if (!config.archiveChannelId) return ctx.reply('ARCHIVE_CHANNEL_ID sozlanmagan.');
   const size=Number(bytes || 0);
   const mb=size ? Number((size/1024/1024).toFixed(2)) : null;
-  const uploadCode=await uniqueUploadCode(pool);
   const client=await pool.connect();
   let variantId;
   try {
     await client.query('BEGIN');
-    const v=await client.query("INSERT INTO media_variants (content_unit_id,upload_code,language,quality,status) VALUES ($1,$2,$3,$4,'awaiting_video') RETURNING id",
-      [data.unit_id,uploadCode,data.language,data.quality]);
-    variantId=v.rows[0].id;
+    const existing=await client.query(
+      "SELECT id,status FROM media_variants WHERE content_unit_id=$1 AND language=$2 AND quality=$3 FOR UPDATE",
+      [data.unit_id,data.language,data.quality]
+    );
+    if (existing.rowCount) {
+      if (existing.rows[0].status!=='error') {
+        await client.query('ROLLBACK');
+        return ctx.reply('Bu qismda shu til va sifatdagi video varianti allaqachon mavjud.');
+      }
+      variantId=existing.rows[0].id;
+      await client.query(
+        "UPDATE media_variants SET status='awaiting_video',source_chat_id=NULL,source_message_id=NULL,updated_at=NOW() WHERE id=$1",
+        [variantId]
+      );
+    } else {
+      const uploadCode=await uniqueUploadCode(client);
+      const v=await client.query(
+        "INSERT INTO media_variants (content_unit_id,upload_code,language,quality,status) VALUES ($1,$2,$3,$4,'awaiting_video') RETURNING id",
+        [data.unit_id,uploadCode,data.language,data.quality]
+      );
+      variantId=v.rows[0].id;
+    }
     await client.query('COMMIT');
   } catch(e) {
     await client.query('ROLLBACK');
-    if (e.code==='23505') return ctx.reply('Bu qismda shu til va sifatdagi variant avval mavjud. Boshqa sifat tanlang yoki mavjud variantni boshqaring.');
     throw e;
   } finally { client.release(); }
   try {
@@ -457,6 +474,12 @@ async function handleUploadVideo(ctx) {
     [ctx.from.id,JSON.stringify(data)]);
   return completeUpload(ctx,{...s,data},msg.message_id,bytes);
 }
+
+// Telegram video va video-fayl xabarlarini upload jarayoniga ulash.
+// Bu handlerlar bo'lmasa, yuqoridagi funksiya hech qachon chaqirilmaydi.
+bot.on('video',handleUploadVideo);
+bot.on('document',handleUploadVideo);
+
 bot.command('publish',async ctx=>{
   if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
   const code=(ctx.message.text.split(/\s+/)[1] || '').trim();
