@@ -314,7 +314,7 @@ bot.command('addunit',async ctx=>{
     unit=await pool.query("INSERT INTO content_units (content_id,unit_type,season_number,episode_number,title,sort_order) VALUES ($1,'episode',$2,$3,$4,$3) RETURNING id",
       [c.rows[0].id,Number(p[3]),Number(p[4]),title]);
   } else return ctx.reply('Kontent turi yoki qism/fasl/epizod raqami noto‘g‘ri.');
-  return ctx.reply(`✅ Qism/epizod yaratildi. Unit ID: ${unit.rows[0].id}\nVideo: /addvariant ${code} ${unit.rows[0].id} Uzbek 720p`);
+  return ctx.reply(`✅ Qism/epizod yaratildi. Unit ID: ${unit.rows[0].id}\\nVideo qo‘shish uchun /upload buyrug‘ini yuboring.`);
 });
 // Admin videoni botga yuboradi; bot uni arxiv kanaliga ko'chiradi.
 bot.command('upload',async ctx=>{
