@@ -10,15 +10,19 @@ const isAdmin = ctx => config.adminIds.includes(ctx.from?.id);
 const escapeHtml = value => String(value ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fitCaptionLines = (lines, limit = 1024) => {
   const validLines = lines.filter(Boolean);
+  const requiredLine = validLines.pop() || '';
+  const budget = Math.max(0, limit - requiredLine.length - 2);
   const result = [];
+  let omitted = false;
   for (const line of validLines) {
-    if ([...result, line].join('\n').length > limit) break;
+    if ([...result, line].join('\n').length > budget) {
+      omitted = true;
+      continue;
+    }
     result.push(line);
   }
-  if (result.length < validLines.length) {
-    while (result.join('\n').length >= limit) result.pop();
-    result.push('…');
-  }
+  if (omitted && [...result, '…', requiredLine].join('\n').length <= limit) result.push('…');
+  result.push(requiredLine);
   return result.join('\n');
 };
 
@@ -118,9 +122,9 @@ async function publishCatalog(contentId) {
   const langs=[...new Set(v.rows.map(x=>x.language))].join(', ');
   const qualities=[...new Set(v.rows.map(x=>x.quality))].join(', ');
   const variants=v.rows.map(x=>`• ${x.language} · ${x.quality}${x.file_size_mb !== null ? ` · ${Number(x.file_size_mb).toLocaleString('en-US')} MB` : ''}`).join('\n');
-  const caption=[`🎬 ${c.title}`,c.year ? `📅 ${c.year}` : null,
+  const caption=fitCaptionLines([`🎬 ${c.title}`,c.year ? `📅 ${c.year}` : null,
     `🏷 ${c.categories.join(', ')}`,`🌐 ${langs || 'Video tayyorlanmoqda'}`,
-    qualities ? `🎞 ${qualities}` : null,variants ? `📦 Hajmi:\n${variants}` : null,`🔢 Kod: ${c.code}`].filter(Boolean).join('\n');
+    qualities ? `🎞 ${qualities}` : null,variants ? `📦 Hajmi:\n${variants}` : null,`🔢 Kod: ${c.code}`],1024);
   const username=config.botUsername || bot.botInfo?.username || '';
   const extra=username ? Markup.inlineKeyboard([[Markup.button.url('🤖 Botda ochish',`https://t.me/${username}?start=${c.code}`)]]) : {};
   if (c.public_message_id) {
