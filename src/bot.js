@@ -785,7 +785,7 @@ bot.command('stats',async ctx=>{
        WHERE c.status='active' GROUP BY c.id ORDER BY viewers DESC,plays DESC LIMIT 10`)
   ]);
   const top=q[9].rows.length ? q[9].rows.map((x,i)=>
-    `${i+1}. ${x.title} · ${x.code} — ${x.viewers} odam / ${x.plays} marta`
+    `${i+1}. ${escapeHtml(x.title)} · ${escapeHtml(x.code)} — ${x.viewers} odam / ${x.plays} marta`
   ).join('\\n') : 'Hozircha ko‘rishlar yo‘q.';
   return ctx.reply(
     `📊 <b>BEK KINO STATISTIKASI</b>\\n\\n`+
