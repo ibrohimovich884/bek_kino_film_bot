@@ -786,18 +786,18 @@ bot.command('stats',async ctx=>{
   ]);
   const top=q[9].rows.length ? q[9].rows.map((x,i)=>
     `${i+1}. ${escapeHtml(x.title)} · ${escapeHtml(x.code)} — ${x.viewers} odam / ${x.plays} marta`
-  ).join('\\n') : 'Hozircha ko‘rishlar yo‘q.';
+  ).join('\n') : 'Hozircha ko‘rishlar yo‘q.';
   return ctx.reply(
-    `📊 <b>BEK KINO STATISTIKASI</b>\\n\\n`+
-    `👥 Bazadagi foydalanuvchilar: ${q[6].rows[0].n}\\n`+
-    `🆕 /start bosgan noyob odamlar: ${q[7].rows[0].n}\\n`+
-    `🔁 Jami /start bosishlar: ${q[7].rows[0].total}\\n`+
-    `🎬 Kontent: ${q[0].rows[0].n} (filmlar: ${q[1].rows[0].n}, seriallar: ${q[2].rows[0].n})\\n`+
-    `📂 Qismlar/epizodlar: ${q[3].rows[0].n}\\n`+
-    `🎞 Video variantlar: ${q[4].rows[0].n} (kutilmoqda: ${q[5].rows[0].n})\\n`+
-    `👁 Videoni olgan noyob foydalanuvchilar: ${q[8].rows[0].n}\\n`+
-    `▶️ Jami video yuborishlar: ${q[8].rows[0].total}\\n\\n`+
-    `<b>🔥 TOP 10 KO‘RILGAN KINO</b>\\n${top}`,
+    `📊 <b>BEK KINO STATISTIKASI</b>\n\n`+
+    `👥 Bazadagi foydalanuvchilar: ${q[6].rows[0].n}\n`+
+    `🆕 /start bosgan noyob odamlar: ${q[7].rows[0].n}\n`+
+    `🔁 Jami /start bosishlar: ${q[7].rows[0].total}\n`+
+    `🎬 Kontent: ${q[0].rows[0].n} (filmlar: ${q[1].rows[0].n}, seriallar: ${q[2].rows[0].n})\n`+
+    `📂 Qismlar/epizodlar: ${q[3].rows[0].n}\n`+
+    `🎞 Video variantlar: ${q[4].rows[0].n} (kutilmoqda: ${q[5].rows[0].n})\n`+
+    `👥 Video olgan noyob foydalanuvchilar: ${q[8].rows[0].n}\n`+
+    `▶️ Jami video yuborishlar: ${q[8].rows[0].total}\n\n`+
+    `<b>🔥 TOP 10 ENG KO‘P YUBORILGAN KINO</b>\n${top}`,
     {parse_mode:'HTML'}
   );
 });
