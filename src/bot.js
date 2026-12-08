@@ -313,7 +313,7 @@ bot.on('text',async(ctx,next)=>{
         return ctx.reply(`Tekshiring:\nTur: ${d.type}\nNomi: ${d.title}\nYil: ${d.year}\nKategoriya: ${d.categories.join(', ')}\nKod: ${d.code}\n\nSaqlash uchun /confirm, bekor qilish uchun /cancel`);
       }
       if (s.step==='add_movie_part') {
-        const match=value.match(/^(\\d{1,3})(?:\\s+(.+))?$/);
+        const match=value.match(/^(\d{1,3})(?:\s+(.+))?$/);
         if (!match || Number(match[1])<1) return ctx.reply('Qism raqamini yuboring. Masalan: 2 yoki 2 Davomi');
         const contentId=Number(d.content_id), partNumber=Number(match[1]), partTitle=match[2]?.trim() || null;
         const client=await pool.connect();
@@ -537,7 +537,7 @@ async function showUploadUnits(ctx,contentId) {
   rows.push([Markup.button.callback('❌ Bekor qilish','uploadcancel')]);
   return ctx.reply('Qism yoki epizodni tanlang:',Markup.inlineKeyboard(rows));
 }
-bot.action(/^uploadcontent:(\\d+)$/,async ctx=>{
+bot.action(/^uploadcontent:(\d+)$/,async ctx=>{
   if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
   await ctx.answerCbQuery();
   const id=Number(ctx.match[1]);
@@ -547,7 +547,7 @@ bot.action(/^uploadcontent:(\\d+)$/,async ctx=>{
     [ctx.from.id,JSON.stringify({content_id:id,content_title:c.rows[0].title})]);
   return showUploadUnits(ctx,id);
 });
-bot.action(/^uploadaddpart:(\\d+)$/,async ctx=>{
+bot.action(/^uploadaddpart:(\d+)$/,async ctx=>{
   if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
   await ctx.answerCbQuery();
   const id=Number(ctx.match[1]);
