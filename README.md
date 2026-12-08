@@ -20,7 +20,7 @@ Node.js + Telegraf + PostgreSQL asosidagi kino/serial Telegram bot.
 - Service type: **Web Service**.
 - Build Command: `npm install`.
 - Start Command: `npm start`.
-- Environment: `BOT_TOKEN`, `DATABASE_URL`, `ADMIN_IDS` va `ARCHIVE_CHANNEL_ID` majburiy. `CATALOG_CHANNEL_ID`, `SUBSCRIPTION_CHANNEL_ID`, `SUBSCRIPTION_URL`, `BOT_USERNAME` ixtiyoriy.
+- Environment: `BOT_TOKEN`, `DATABASE_URL`, `ADMIN_IDS` va `ARCHIVE_CHANNEL_ID` majburiy. `CATALOG_CHANNEL_ID`, `CATALOG_URL`, `SUBSCRIPTION_CHANNEL_ID`, `SUBSCRIPTION_URL`, `BOT_USERNAME` ixtiyoriy. `CATALOG_URL` katalog kanalining ochiq havolasi yoki private invite linki; ochiq kanal bo‘lsa username orqali avtomatik aniqlanishi mumkin.
 - Bot HTTP serverni `0.0.0.0` manzilida Render bergan `PORT` orqali ochadi. `/health` — liveness, `/ready` — migratsiyalar va Telegram bot ishga tushganidan keyingi readiness tekshiruvi.
 - Render'da ayni BOT_TOKEN bilan boshqa faol bot nusxasi ishlamasin.
 
@@ -32,7 +32,7 @@ Bot ishga tushganda `src/database/migrations/` ichidagi versiyalangan SQL migrat
 - `/confirm` — yangi kontentni tasdiqlash.
 - `/addunit CONTENT_CODE part PART_NUMBER` — film qismi qo'shish.
 - `/addunit CONTENT_CODE episode SEASON_NUMBER EPISODE_NUMBER` — serial epizodi qo'shish.
-- `/upload` — kontent, qism, tilni tanlab videoni yuborish; sifat avtomatik aniqlanadi yoki qo‘lda so‘raladi.
+- `/upload` — kontent, qism, tilni tanlab videoni yuborish; film tanlanganda shu oynadan yangi qism ham qo‘shish mumkin. O‘zbek, rus, ingliz va turk tillari qo‘llab-quvvatlanadi; sifat avtomatik aniqlanadi yoki qo‘lda so‘raladi.
 - `/stats` — statistika.
 - `/cancel` — joriy qo'shish yoki upload jarayonini bekor qilish.
 - `/publish KOD` — katalog kanalidagi kontent postini qo‘lda yangilash.
