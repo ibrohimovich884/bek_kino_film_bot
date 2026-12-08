@@ -28,7 +28,7 @@ async function initDatabase() {
 
     const migrationsDir = path.join(__dirname, 'database', 'migrations');
     const migrations = fs.readdirSync(migrationsDir)
-      .filter(file => /^\\d+_[a-z0-9_-]+\\.sql$/i.test(file))
+      .filter(file => /^\d+_[a-z0-9_-]+\.sql$/i.test(file))
       .sort();
 
     for (const file of migrations) {
