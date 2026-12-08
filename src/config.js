@@ -23,6 +23,7 @@ module.exports = {
   adminIds,
   archiveChannelId: optionalId('ARCHIVE_CHANNEL_ID'),
   catalogChannelId: optionalId('CATALOG_CHANNEL_ID'),
+  catalogUrl: process.env.CATALOG_URL || '',
   subscriptionChannelId: optionalId('SUBSCRIPTION_CHANNEL_ID'),
   subscriptionUrl: process.env.SUBSCRIPTION_URL || '',
   botUsername: (process.env.BOT_USERNAME || '').replace(/^@/, '')
