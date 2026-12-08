@@ -778,7 +778,7 @@ bot.command('stats',async ctx=>{
     pool.query("SELECT COUNT(*)::int n FROM media_variants WHERE status='awaiting_video'"),
     pool.query('SELECT COUNT(*)::int n FROM users'),
     pool.query("SELECT COUNT(*)::int n,COALESCE(SUM(start_count),0)::int total FROM users WHERE started_at IS NOT NULL"),
-    pool.query('SELECT COUNT(*)::int n,COALESCE(SUM(view_count),0)::int total FROM content_views'),
+    pool.query('SELECT COUNT(DISTINCT telegram_user_id)::int n,COALESCE(SUM(view_count),0)::int total FROM content_views'),
     pool.query(`SELECT c.title,c.code,COUNT(DISTINCT v.telegram_user_id)::int AS viewers,
        COALESCE(SUM(v.view_count),0)::int AS plays
        FROM contents c JOIN content_views v ON v.content_id=c.id
