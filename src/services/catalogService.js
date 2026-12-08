@@ -47,7 +47,7 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
       username ? `🤖 <a href="https://t.me/${username}?start=${encodeURIComponent(content.code)}">@${escapeHtml(username)}</a>` : null
     ].filter(line => line !== null).join('\n');
 
-    const extra = { parse_mode: 'HTML' };
+    const extra = { parse_mode: 'HTML', protect_content: true };
 
     if (content.public_message_id) {
       await bot.telegram.editMessageCaption(
