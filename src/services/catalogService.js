@@ -47,7 +47,7 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
       username ? `🤖 <a href="https://t.me/${username}?start=${encodeURIComponent(content.code)}">@${escapeHtml(username)}</a>` : null
     ].filter(line => line !== null).join('\n');
 
-    const extra = { parse_mode: 'HTML', protect_content: true };
+    const extra = { parse_mode: 'HTML' };
 
     if (content.public_message_id) {
       await bot.telegram.editMessageCaption(
@@ -63,7 +63,7 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
     const sent = await bot.telegram.sendPhoto(
       config.catalogChannelId,
       content.poster_file_id,
-      { caption, ...extra }
+      { caption, ...extra, protect_content: true }
     );
     await pool.query(
       'UPDATE contents SET public_chat_id=$1,public_message_id=$2 WHERE id=$3',
