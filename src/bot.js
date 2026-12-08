@@ -121,7 +121,17 @@ bot.use(async (ctx,next)=>{
 });
 
 bot.start(async ctx=>{
-  await touchUser(ctx);
+  if (ctx.from) {
+    await pool.query(
+      `INSERT INTO users (telegram_user_id,first_name,username,started_at,start_count)
+       VALUES ($1,$2,$3,NOW(),1)
+       ON CONFLICT (telegram_user_id) DO UPDATE SET
+       first_name=EXCLUDED.first_name,username=EXCLUDED.username,
+       last_seen_at=NOW(),started_at=COALESCE(users.started_at,NOW()),
+       start_count=users.start_count+1`,
+      [ctx.from.id,ctx.from.first_name || null,ctx.from.username || null]
+    );
+  }
   if (ctx.startPayload && /^\d{1,8}$/.test(ctx.startPayload)) {
     if (!(await checkSubscription(ctx))) return;
     return search(ctx,ctx.startPayload);
@@ -223,7 +233,7 @@ bot.action(/^unit:(\d+)$/,async ctx=>{
 bot.action(/^variant:(\d+)$/,async ctx=>{
   await ctx.answerCbQuery(); if (!(await checkSubscription(ctx))) return;
   const r=await pool.query(
-    `SELECT m.source_chat_id,m.source_message_id,c.title,c.code
+    `SELECT m.source_chat_id,m.source_message_id,c.id AS content_id,c.title,c.code
      FROM media_variants m
      JOIN content_units u ON u.id=m.content_unit_id
      JOIN contents c ON c.id=u.content_id
@@ -241,8 +251,15 @@ bot.action(/^variant:(\d+)$/,async ctx=>{
   ].filter(line=>line !== null).join('\n');
   try {
     await ctx.telegram.copyMessage(ctx.chat.id,Number(item.source_chat_id),Number(item.source_message_id),{
-      caption,parse_mode:'HTML'
+      caption,parse_mode:'HTML',protect_content:true
     });
+    await pool.query(
+      `INSERT INTO content_views (content_id,telegram_user_id,view_count,last_viewed_at)
+       VALUES ($1,$2,1,NOW())
+       ON CONFLICT (content_id,telegram_user_id) DO UPDATE SET
+       view_count=content_views.view_count+1,last_viewed_at=NOW()`,
+      [item.content_id,ctx.from.id]
+    );
   } catch(e) { console.error('copyMessage error:',e.message); await ctx.reply('Videoni yuborishda xatolik. Keyinroq urinib ko‘ring.'); }
 });
 bot.action('noop',ctx=>ctx.answerCbQuery('Bu variant hali tayyor emas.'));
@@ -759,9 +776,30 @@ bot.command('stats',async ctx=>{
     pool.query('SELECT COUNT(*)::int n FROM content_units'),
     pool.query('SELECT COUNT(*)::int n FROM media_variants'),
     pool.query("SELECT COUNT(*)::int n FROM media_variants WHERE status='awaiting_video'"),
-    pool.query('SELECT COUNT(*)::int n FROM users')
+    pool.query('SELECT COUNT(*)::int n FROM users'),
+    pool.query("SELECT COUNT(*)::int n,COALESCE(SUM(start_count),0)::int total FROM users WHERE started_at IS NOT NULL"),
+    pool.query('SELECT COUNT(*)::int n,COALESCE(SUM(view_count),0)::int total FROM content_views'),
+    pool.query(`SELECT c.title,c.code,COUNT(DISTINCT v.telegram_user_id)::int AS viewers,
+       COALESCE(SUM(v.view_count),0)::int AS plays
+       FROM contents c JOIN content_views v ON v.content_id=c.id
+       WHERE c.status='active' GROUP BY c.id ORDER BY viewers DESC,plays DESC LIMIT 10`)
   ]);
-  return ctx.reply(`📊 Statistika\nKontent: ${q[0].rows[0].n}\nFilmlar: ${q[1].rows[0].n}\nSeriallar: ${q[2].rows[0].n}\nQismlar/epizodlar: ${q[3].rows[0].n}\nVideo variantlar: ${q[4].rows[0].n}\nVideo kutilmoqda: ${q[5].rows[0].n}\nFoydalanuvchilar: ${q[6].rows[0].n}`);
+  const top=q[9].rows.length ? q[9].rows.map((x,i)=>
+    `${i+1}. ${x.title} · ${x.code} — ${x.viewers} odam / ${x.plays} marta`
+  ).join('\\n') : 'Hozircha ko‘rishlar yo‘q.';
+  return ctx.reply(
+    `📊 <b>BEK KINO STATISTIKASI</b>\\n\\n`+
+    `👥 Bazadagi foydalanuvchilar: ${q[6].rows[0].n}\\n`+
+    `🆕 /start bosgan noyob odamlar: ${q[7].rows[0].n}\\n`+
+    `🔁 Jami /start bosishlar: ${q[7].rows[0].total}\\n`+
+    `🎬 Kontent: ${q[0].rows[0].n} (filmlar: ${q[1].rows[0].n}, seriallar: ${q[2].rows[0].n})\\n`+
+    `📂 Qismlar/epizodlar: ${q[3].rows[0].n}\\n`+
+    `🎞 Video variantlar: ${q[4].rows[0].n} (kutilmoqda: ${q[5].rows[0].n})\\n`+
+    `👁 Videoni olgan noyob foydalanuvchilar: ${q[8].rows[0].n}\\n`+
+    `▶️ Jami video yuborishlar: ${q[8].rows[0].total}\\n\\n`+
+    `<b>🔥 TOP 10 KO‘RILGAN KINO</b>\\n${top}`,
+    {parse_mode:'HTML'}
+  );
 });
 
 // Video arxivga botning /upload sessiyasi orqali ko'chiriladi va
