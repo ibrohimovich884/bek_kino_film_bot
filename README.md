@@ -33,7 +33,7 @@ Bot ishga tushganda `src/database/migrations/` ichidagi versiyalangan SQL migrat
 - `/addunit CONTENT_CODE part PART_NUMBER` — film qismi qo'shish.
 - `/addunit CONTENT_CODE episode SEASON_NUMBER EPISODE_NUMBER` — serial epizodi qo'shish.
 - `/upload` — kontent, qism, tilni tanlab videoni yuborish; film tanlanganda shu oynadan yangi qism ham qo‘shish mumkin. O‘zbek, rus, ingliz va turk tillari qo‘llab-quvvatlanadi; sifat avtomatik aniqlanadi yoki qo‘lda so‘raladi.
-- `/stats` — statistika.
+- `/stats` — admin statistikasi: noyob `/start` foydalanuvchilari, jami `/start` bosishlar, video yuborilgan noyob foydalanuvchilar va eng ko‘p so‘ralgan kinolar.
 - `/cancel` — joriy qo'shish yoki upload jarayonini bekor qilish.
 - `/publish KOD` — katalog kanalidagi kontent postini qo‘lda yangilash.
 - `/checkchannels` — botning kanal huquqlarini tekshirish.
@@ -63,3 +63,11 @@ Video bot serveriga yuklab olinmaydi. Bot admin yuborgan video xabarini `copyMes
 - Arxitektura qarorlari: `ARCHITECTURE.md`.
 - Unit testlarni ishga tushirish: `npm test`.
 - Yangi DB o‘zgarishlari uchun yangi raqamlangan migration fayl qo‘shiladi; qo‘llangan migration fayllarini qayta tahrirlamang.
+
+## Statistika va kontent himoyasi
+
+- Har bir muvaffaqiyatli video yuborishdan keyin kino bo‘yicha foydalanuvchi va yuborish soni qayd etiladi. Bir foydalanuvchi bir kinoni qayta olsa, noyob odamlar soni oshmaydi, yuborishlar soni oshadi.
+- `/start` bosgan noyob foydalanuvchilar va jami bosishlar alohida hisoblanadi. Yangi hisoblagich ishga tushirilgandan keyingi bosishlar sanaladi.
+- Bot foydalanuvchiga videoni `protect_content` bilan yuboradi: Telegram ichida forward qilish va saqlash cheklanadi. Bu tashqi qurilmada ekran yozib olishni to‘liq to‘xtatmaydi.
+- Katalog kanaliga yangi joylanadigan poster postlari ham himoyalangan. Avval joylangan postlarning himoya holati avtomatik o‘zgarmaydi.
+- Telegram Bot API foydalanuvchi videoni haqiqatan ko‘rganini yoki oxirigacha tomosha qilganini bildirmaydi. Shu sababli statistika videoni botdan muvaffaqiyatli olgan odamlar va yuborishlar sonini ko‘rsatadi.
