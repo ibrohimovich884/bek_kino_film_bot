@@ -715,7 +715,7 @@ bot.action(/^uploadlang:(Uzbek|Russian|English|Turkish)$/,async ctx=>{
   if (!s || s.step!=='upload_language') return ctx.reply('Upload jarayoni topilmadi. /upload ni qayta yuboring.');
   await pool.query("UPDATE admin_sessions SET step='upload_video',data=data || $2::jsonb,updated_at=NOW() WHERE telegram_user_id=$1",
     [ctx.from.id,JSON.stringify({language:ctx.match[1]})]);
-  return ctx.reply('Endi videoni yuboring. Bot sifatini avtomatik aniqlaydi; aniqlay olmasa, sizdan so‘raydi.');
+  return ctx.reply('Endi videoni video sifatida yuboring (document/fayl ko‘rinishida emas). Bot sifat va davomiylikni Telegram ma’lumotlaridan avtomatik aniqlaydi; sifatni aniqlay olmasa, sizdan so‘raydi.');
 });
 async function completeUpload(ctx,session,messageId,bytes,metadata={}) {
   const data=session.data;
