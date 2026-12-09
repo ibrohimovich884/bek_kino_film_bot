@@ -51,18 +51,29 @@ async function sendHome(ctx) {
     parse_mode:'HTML',...homeKeyboard()
   });
 }
-async function showContent(ctx,content) {
+async function showContent(ctx,content,edit=false) {
   if (!content) return ctx.reply('Kontent topilmadi.');
-  const units=await pool.query(
-    `SELECT u.*,COUNT(v.id) FILTER (WHERE v.status='available')::int AS available_count
-     FROM content_units u LEFT JOIN media_variants v ON v.content_unit_id=u.id
-     WHERE u.content_id=$1 GROUP BY u.id ORDER BY u.sort_order,u.id`,[content.id]);
+  const [units, rating, mine]=await Promise.all([
+    pool.query(
+      `SELECT u.*,COUNT(v.id) FILTER (WHERE v.status='available')::int AS available_count
+       FROM content_units u LEFT JOIN media_variants v ON v.content_unit_id=u.id
+       WHERE u.content_id=$1 GROUP BY u.id ORDER BY u.sort_order,u.id`,[content.id]),
+    pool.query('SELECT ROUND(AVG(rating)::numeric,1) AS average,COUNT(*)::int AS count FROM content_ratings WHERE content_id=$1',[content.id]),
+    pool.query('SELECT rating FROM content_ratings WHERE content_id=$1 AND telegram_user_id=$2',[content.id,ctx.from.id])
+  ]);
+  const avg=rating.rows[0].average;
+  const count=rating.rows[0].count;
   const caption=fitCaptionLines([
     `🎬 <b>${escapeHtml(content.title)}</b>`,
     content.original_title ? `🌐 ${escapeHtml(content.original_title)}` : null,
     content.year ? `📅 ${content.year}` : null,
     content.country ? `🌍 ${escapeHtml(content.country)}` : null,
+    content.age_rating ? `🔞 Yosh chegarasi: ${escapeHtml(content.age_rating)}` : null,
+    content.duration_minutes ? `⏱ Davomiyligi: ${Math.floor(content.duration_minutes/60) ? Math.floor(content.duration_minutes/60)+' soat ' : ''}${content.duration_minutes%60 ? content.duration_minutes%60+' daqiqa' : ''}`.trim() : null,
+    content.studio ? `🏢 Studiya: ${escapeHtml(content.studio)}` : null,
     `🏷 ${(content.categories || []).map(escapeHtml).join(', ') || 'Kategoriya yo‘q'}`,
+    `⭐ BEK reytingi: ${avg === null ? 'Hali baholanmagan' : avg+'/10'} (${count} ta baho)`,
+    mine.rowCount ? `🗳 Sizning bahoyingiz: ${mine.rows[0].rating}/10` : null,
     `🔢 Kod: <code>${content.code}</code>`,
     content.description ? escapeHtml(content.description) : null
   ],1024);
@@ -73,11 +84,18 @@ async function showContent(ctx,content) {
       : '▶️ Filmni ko‘rish';
     return [Markup.button.callback(label,`unit:${u.id}`)];
   });
+  const ratingRows=[
+    [1,2,3,4,5].map(n=>Markup.button.callback(String(n),`rate:${content.id}:${n}`)),
+    [6,7,8,9,10].map(n=>Markup.button.callback(String(n),`rate:${content.id}:${n}`))
+  ];
   const keyboard=Markup.inlineKeyboard([
     ...(buttons.length ? buttons : [[Markup.button.callback('Video hali qo‘shilmagan','noop')]]),
+    [Markup.button.callback('⭐ Kinoni baholash (1–10)','noop')],
+    ...ratingRows,
     [Markup.button.callback('🏠 Bosh menyu','home')]
   ]);
-  return ctx.reply(caption,{parse_mode:'HTML',...keyboard});
+  const options={parse_mode:'HTML',...keyboard};
+  return edit ? ctx.editMessageText(caption,options) : ctx.reply(caption,options);
 }
 async function showVariants(ctx,unitId,contentId) {
   const r=await pool.query("SELECT id,language,quality,file_size_mb FROM media_variants WHERE content_unit_id=$1 AND status='available' ORDER BY language,quality",[unitId]);
@@ -280,7 +298,23 @@ bot.action(/^variant:(\d+)$/,async ctx=>{
   if (!(await checkSubscription(ctx))) return;
   return sendVariant(ctx,Number(ctx.match[1]));
 });
-bot.action('noop',ctx=>ctx.answerCbQuery('Bu variant hali tayyor emas.'));
+bot.action(/^rate:(\\d+):(\\d+)$/,async ctx=>{
+  if (!(await checkSubscription(ctx))) return;
+  const contentId=Number(ctx.match[1]), score=Number(ctx.match[2]);
+  if (score<1 || score>10) return ctx.answerCbQuery('Baho 1 dan 10 gacha bo‘lishi kerak.',{show_alert:true});
+  await pool.query(
+    `INSERT INTO content_ratings (content_id,telegram_user_id,rating)
+     VALUES ($1,$2,$3)
+     ON CONFLICT (content_id,telegram_user_id) DO UPDATE SET rating=EXCLUDED.rating,updated_at=NOW()`,
+    [contentId,ctx.from.id,score]
+  );
+  await ctx.answerCbQuery('⭐ Bahoyingiz saqlandi: '+score+'/10');
+  const item=await pool.query('SELECT code FROM contents WHERE id=$1 AND status=\'active\'',[contentId]);
+  if (!item.rowCount) return;
+  const content=await contentByCode(item.rows[0].code);
+  return showContent(ctx,content,true);
+});
+bot.action('noop',ctx=>ctx.answerCbQuery('Bu tugma hozircha faol emas.'));
 
 // Admin: /add wizard. Session DB'da saqlanadi, bot restart bo'lsa ham qoladi.
 bot.command('add',async ctx=>{
@@ -328,6 +362,25 @@ bot.on('text',async(ctx,next)=>{
       }
       if (s.step==='categories') {
         d.categories=value.split(',').map(x=>x.trim()).filter(Boolean);
+        await pool.query("UPDATE admin_sessions SET step='age_rating',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
+        return ctx.reply('Yosh chegarasini yuboring (masalan 12+, 16+, 18+). Ma’lumot yo‘q bo‘lsa - yuboring.');
+      }
+      if (s.step==='age_rating') {
+        if (value !== '-' && !/^(0|[1-9]|1[0-8])\\+$/.test(value)) return ctx.reply('Yosh chegarasi 0+ dan 18+ gacha bo‘lsin. Masalan: 12+ yoki 16+. Yo‘q bo‘lsa - yuboring.');
+        d.age_rating=value==='-' ? null : value;
+        const nextStep=d.type==='movie' ? 'duration_minutes' : 'studio';
+        await pool.query("UPDATE admin_sessions SET step=$2,data=$3,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,nextStep,JSON.stringify(d)]);
+        return ctx.reply(d.type==='movie' ? 'Film davomiyligini daqiqada yuboring (masalan 142). Ma’lumot yo‘q bo‘lsa - yuboring.' : 'Qaysi studiya mahsuloti? Masalan: Warner Bros. Ma’lumot yo‘q bo‘lsa - yuboring.');
+      }
+      if (s.step==='duration_minutes') {
+        if (value !== '-' && (!/^\\d{1,3}$/.test(value) || Number(value)<1 || Number(value)>600)) return ctx.reply('Davomiylikni 1–600 daqiqa oralig‘ida kiriting yoki - yuboring.');
+        d.duration_minutes=value==='-' ? null : Number(value);
+        await pool.query("UPDATE admin_sessions SET step='studio',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
+        return ctx.reply('Qaysi studiya mahsuloti? Masalan: Warner Bros. Ma’lumot yo‘q bo‘lsa - yuboring.');
+      }
+      if (s.step==='studio') {
+        if (value !== '-' && value.length>150) return ctx.reply('Studiya nomi 150 belgidan oshmasin.');
+        d.studio=value==='-' ? null : value;
         await pool.query("UPDATE admin_sessions SET step='code',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
         return ctx.reply('Kontent kodini yuboring (1–8 raqam) yoki RANDOM deb yozing.');
       }
@@ -345,7 +398,7 @@ bot.on('text',async(ctx,next)=>{
         if (exists.rowCount) return ctx.reply('Bu kod band. Boshqa kod yuboring.');
         d.code=code;
         await pool.query("UPDATE admin_sessions SET step='confirm',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
-        return ctx.reply(`Tekshiring:\nTur: ${d.type}\nNomi: ${d.title}\nYil: ${d.year}\nKategoriya: ${d.categories.join(', ')}\nKod: ${d.code}\n\nSaqlash uchun /confirm, bekor qilish uchun /cancel`);
+        return ctx.reply(`Tekshiring:\nTur: ${d.type}\nNomi: ${d.title}\nYil: ${d.year}\nKategoriya: ${d.categories.join(', ')}\nYosh chegarasi: ${d.age_rating || 'Ko‘rsatilmagan'}\nDavomiyligi: ${d.duration_minutes ? d.duration_minutes+' daqiqa' : 'Ko‘rsatilmagan'}\nStudiya: ${d.studio || 'Ko‘rsatilmagan'}\nKod: ${d.code}\n\nSaqlash uchun /confirm, bekor qilish uchun /cancel`);
       }
       if (s.step==='add_movie_part') {
         const match=value.match(/^(\d{1,3})(?:\s+(.+))?$/);
@@ -393,8 +446,10 @@ bot.command('confirm',async ctx=>{
   try {
     await client.query('BEGIN');
     const id=await uniqueContentId(client);
-    await client.query('INSERT INTO contents (id,code,type,title,poster_file_id,year) VALUES ($1,$2,$3,$4,$5,$6)',
-      [id,d.code,d.type,d.title,d.poster_file_id,d.year]);
+    await client.query(
+      'INSERT INTO contents (id,code,type,title,poster_file_id,year,age_rating,duration_minutes,studio) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+      [id,d.code,d.type,d.title,d.poster_file_id,d.year,d.age_rating || null,d.duration_minutes || null,d.studio || null]
+    );
     for (const name of d.categories) {
       const cat=await client.query(
         `INSERT INTO categories (name,slug) VALUES ($1,$2)
