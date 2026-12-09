@@ -255,6 +255,29 @@ bot.action(/^unit:(\d+)$/,async ctx=>{
   if (!unit.rowCount) return catalogNotFound(ctx);
   return showVariants(ctx,Number(ctx.match[1]),unit.rows[0].content_id);
 });
+async function sendRatingPrompt(ctx,contentId) {
+  const [content,summary,mine]=await Promise.all([
+    pool.query("SELECT title FROM contents WHERE id=$1 AND status='active'",[contentId]),
+    pool.query('SELECT ROUND(AVG(rating)::numeric,1) AS average,COUNT(*)::int AS count FROM content_ratings WHERE content_id=$1',[contentId]),
+    pool.query('SELECT rating FROM content_ratings WHERE content_id=$1 AND telegram_user_id=$2',[contentId,ctx.from.id])
+  ]);
+  if (!content.rowCount) return;
+  const avg=summary.rows[0].average;
+  const count=summary.rows[0].count;
+  const text=[
+    `⭐ <b>${escapeHtml(content.rows[0].title)}</b> filmini baholang!`,
+    `BEK reytingi: ${avg===null?'Hali baholanmagan':avg+'/10'} (${count} ta baho)`,
+    mine.rowCount ? `Sizning bahoyingiz: ${mine.rows[0].rating}/10. Uni o‘zgartirishingiz mumkin.` : '1 dan 10 gacha baho tanlang.'
+  ].join('\\n');
+  return ctx.reply(text,{
+    parse_mode:'HTML',
+    ...Markup.inlineKeyboard([
+      [1,2,3,4,5].map(n=>Markup.button.callback(`⭐${n}`,`rate:${contentId}:${n}`)),
+      [6,7,8,9,10].map(n=>Markup.button.callback(`⭐${n}`,`rate:${contentId}:${n}`))
+    ])
+  });
+}
+
 async function sendVariant(ctx,variantId) {
   const r=await pool.query(
     `SELECT m.source_chat_id,m.source_message_id,c.id AS content_id,c.title,c.code
@@ -286,6 +309,7 @@ async function sendVariant(ctx,variantId) {
        view_count=content_views.view_count+1,last_viewed_at=NOW()`,
       [item.content_id,ctx.from.id]
     );
+    await sendRatingPrompt(ctx,item.content_id);
   } catch(e) {
     console.error('copyMessage error:',e.message);
     await ctx.reply('Videoni yuborishda xatolik. Keyinroq urinib ko‘ring.');
@@ -297,7 +321,7 @@ bot.action(/^variant:(\d+)$/,async ctx=>{
   if (!(await checkSubscription(ctx))) return;
   return sendVariant(ctx,Number(ctx.match[1]));
 });
-bot.action(/^rate:(\\d+):(\\d+)$/,async ctx=>{
+bot.action(/^rate:(\d+):(\d+)$/,async ctx=>{
   if (!(await checkSubscription(ctx))) return;
   const contentId=Number(ctx.match[1]), score=Number(ctx.match[2]);
   if (score<1 || score>10) return ctx.answerCbQuery('Baho 1 dan 10 gacha bo‘lishi kerak.',{show_alert:true});
@@ -365,14 +389,14 @@ bot.on('text',async(ctx,next)=>{
         return ctx.reply('Yosh chegarasini yuboring (masalan 12+, 16+, 18+). Ma’lumot yo‘q bo‘lsa - yuboring.');
       }
       if (s.step==='age_rating') {
-        if (value !== '-' && !/^(0|[1-9]|1[0-8])\\+$/.test(value)) return ctx.reply('Yosh chegarasi 0+ dan 18+ gacha bo‘lsin. Masalan: 12+ yoki 16+. Yo‘q bo‘lsa - yuboring.');
+        if (value !== '-' && !/^(0|[1-9]|1[0-8])\+$/.test(value)) return ctx.reply('Yosh chegarasi 0+ dan 18+ gacha bo‘lsin. Masalan: 12+ yoki 16+. Yo‘q bo‘lsa - yuboring.');
         d.age_rating=value==='-' ? null : value;
         const nextStep=d.type==='movie' ? 'duration_minutes' : 'studio';
         await pool.query("UPDATE admin_sessions SET step=$2,data=$3,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,nextStep,JSON.stringify(d)]);
         return ctx.reply(d.type==='movie' ? 'Film davomiyligini daqiqada yuboring (masalan 142). Ma’lumot yo‘q bo‘lsa - yuboring.' : 'Qaysi studiya mahsuloti? Masalan: Warner Bros. Ma’lumot yo‘q bo‘lsa - yuboring.');
       }
       if (s.step==='duration_minutes') {
-        if (value !== '-' && (!/^\\d{1,3}$/.test(value) || Number(value)<1 || Number(value)>600)) return ctx.reply('Davomiylikni 1–600 daqiqa oralig‘ida kiriting yoki - yuboring.');
+        if (value !== '-' && (!/^\d{1,3}$/.test(value) || Number(value)<1 || Number(value)>600)) return ctx.reply('Davomiylikni 1–600 daqiqa oralig‘ida kiriting yoki - yuboring.');
         d.duration_minutes=value==='-' ? null : Number(value);
         await pool.query("UPDATE admin_sessions SET step='studio',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
         return ctx.reply('Qaysi studiya mahsuloti? Masalan: Warner Bros. Ma’lumot yo‘q bo‘lsa - yuboring.');
