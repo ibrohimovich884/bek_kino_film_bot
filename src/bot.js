@@ -77,7 +77,7 @@ async function showContent(ctx,content) {
     ...(buttons.length ? buttons : [[Markup.button.callback('Video hali qo‘shilmagan','noop')]]),
     [Markup.button.callback('🏠 Bosh menyu','home')]
   ]);
-  return ctx.replyWithPhoto(content.poster_file_id,{caption,parse_mode:'HTML',...keyboard});
+  return ctx.reply(caption,{parse_mode:'HTML',...keyboard});
 }
 async function showVariants(ctx,unitId,contentId) {
   const r=await pool.query("SELECT id,language,quality,file_size_mb FROM media_variants WHERE content_unit_id=$1 AND status='available' ORDER BY language,quality",[unitId]);
@@ -103,6 +103,14 @@ async function search(ctx,value) {
     Markup.button.callback(`${c.title} · ${c.code}`,`content:${c.id}`)
   ])));
   const c=await contentByCode(r.rows[0].code);
+  const availableVariants=await pool.query(
+    `SELECT m.id FROM media_variants m
+     JOIN content_units u ON u.id=m.content_unit_id
+     WHERE u.content_id=$1 AND m.status='available'
+     ORDER BY u.sort_order,u.id,m.language,m.quality`,
+    [c.id]
+  );
+  if (availableVariants.rowCount===1) return sendVariant(ctx,Number(availableVariants.rows[0].id));
   return showContent(ctx,c);
 }
 // Har qanday yangi admin buyrug‘i avvalgi wizardni bekor qiladi.
@@ -230,17 +238,18 @@ bot.action(/^unit:(\d+)$/,async ctx=>{
   if (!unit.rowCount) return catalogNotFound(ctx);
   return showVariants(ctx,Number(ctx.match[1]),unit.rows[0].content_id);
 });
-bot.action(/^variant:(\d+)$/,async ctx=>{
-  await ctx.answerCbQuery(); if (!(await checkSubscription(ctx))) return;
+async function sendVariant(ctx,variantId) {
   const r=await pool.query(
     `SELECT m.source_chat_id,m.source_message_id,c.id AS content_id,c.title,c.code
      FROM media_variants m
      JOIN content_units u ON u.id=m.content_unit_id
      JOIN contents c ON c.id=u.content_id
      WHERE m.id=$1 AND m.status='available' AND c.status='active'`,
-    [ctx.match[1]]
+    [variantId]
   );
-  if (!r.rowCount || !r.rows[0].source_chat_id || !r.rows[0].source_message_id) return ctx.reply('Bu video hozircha mavjud emas.');
+  if (!r.rowCount || !r.rows[0].source_chat_id || !r.rows[0].source_message_id) {
+    return ctx.reply('Bu video hozircha mavjud emas.');
+  }
   const item=r.rows[0];
   const username=config.botUsername || bot.botInfo?.username || '';
   const caption=[
@@ -248,7 +257,7 @@ bot.action(/^variant:(\d+)$/,async ctx=>{
     '',
     `🔢 Kino kodi: <code>${escapeHtml(item.code)}</code>`,
     username ? `🤖 <a href="https://t.me/${username}">@${escapeHtml(username)}</a>` : null
-  ].filter(line=>line !== null).join('\n');
+  ].filter(line=>line !== null).join('\\n');
   try {
     await ctx.telegram.copyMessage(ctx.chat.id,Number(item.source_chat_id),Number(item.source_message_id),{
       caption,parse_mode:'HTML',protect_content:true
@@ -260,7 +269,16 @@ bot.action(/^variant:(\d+)$/,async ctx=>{
        view_count=content_views.view_count+1,last_viewed_at=NOW()`,
       [item.content_id,ctx.from.id]
     );
-  } catch(e) { console.error('copyMessage error:',e.message); await ctx.reply('Videoni yuborishda xatolik. Keyinroq urinib ko‘ring.'); }
+  } catch(e) {
+    console.error('copyMessage error:',e.message);
+    await ctx.reply('Videoni yuborishda xatolik. Keyinroq urinib ko‘ring.');
+  }
+}
+
+bot.action(/^variant:(\\d+)$/,async ctx=>{
+  await ctx.answerCbQuery();
+  if (!(await checkSubscription(ctx))) return;
+  return sendVariant(ctx,Number(ctx.match[1]));
 });
 bot.action('noop',ctx=>ctx.answerCbQuery('Bu variant hali tayyor emas.'));
 
