@@ -6,7 +6,7 @@ ALTER TABLE contents
 
 ALTER TABLE contents
   ADD CONSTRAINT contents_age_rating_format
-  CHECK (age_rating IS NULL OR age_rating ~ '^(0|[1-9]|1[0-8])\\+$')
+  CHECK (age_rating IS NULL OR age_rating ~ '^(0|[1-9]|1[0-8])\+$')
   NOT VALID;
 
 ALTER TABLE contents
