@@ -546,7 +546,7 @@ bot.on('text',async(ctx,next)=>{
       const seconds=Math.ceil((failure.lockedUntil-Date.now())/1000);
       return ctx.reply(`🔒 Juda ko‘p xato urinish. ${seconds} soniyadan keyin qayta urinib ko‘ring.`);
     }
-    if (!/^\\d{4}$/.test(textValue)) return ctx.reply('Parol aynan 4 xonali raqam bo‘lishi kerak.');
+    if (!/^\d{4}$/.test(textValue)) return ctx.reply('Parol aynan 4 xonali raqam bo‘lishi kerak.');
     const valid=await verifyAdminPassword(textValue);
     if (!valid) {
       failure.count+=1;
@@ -565,7 +565,7 @@ bot.on('text',async(ctx,next)=>{
     if (ctx.chat.type!=='private') return ctx.reply('Yangi parolni shaxsiy chatda yuboring.');
     if (textValue.startsWith('/')) return next();
     if (!isAdmin(ctx)) { pendingPasswordChange.delete(ctx.from.id); return ctx.reply('Admin sessiyasi tugagan.'); }
-    if (!/^\\d{4}$/.test(textValue)) return ctx.reply('Yangi parol aynan 4 xonali raqam bo‘lishi kerak.');
+    if (!/^\d{4}$/.test(textValue)) return ctx.reply('Yangi parol aynan 4 xonali raqam bo‘lishi kerak.');
     const passwordHash=await hashAdminPassword(textValue);
     await pool.query(
       "INSERT INTO bot_settings (setting_key,setting_value) VALUES ('admin_password_hash',$1) ON CONFLICT (setting_key) DO UPDATE SET setting_value=EXCLUDED.setting_value,updated_at=NOW()",
