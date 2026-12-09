@@ -85,17 +85,26 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
       '',
       `🔑 <b>Kino kodi:</b> <code>${escapeHtml(content.code)}</code>`,
       botUrl ? `▶️ <a href="${botUrl}?start=${encodeURIComponent(content.code)}">Tomosha qilish</a>` : null
-    ].filter(line => line !== null).join('\\n');
+    ].filter(line => line !== null).join('\n');
 
     if (oldMessageId) {
       try {
-        await bot.telegram.editMessageCaption(
-          config.catalogChannelId, oldMessageId, undefined, caption,
-          { parse_mode: 'HTML' }
-        );
+        // Posterli postda caption, posterdan foydalanilmagan postda matn yangilanadi.
+        if (content.poster_file_id) {
+          await bot.telegram.editMessageCaption(
+            config.catalogChannelId, oldMessageId, undefined, caption,
+            { parse_mode: 'HTML' }
+          );
+        } else {
+          await bot.telegram.editMessageText(
+            config.catalogChannelId, oldMessageId, undefined, caption,
+            { parse_mode: 'HTML', disable_web_page_preview: true }
+          );
+        }
         return { published: true, updated: true, teaser: false };
       } catch (error) {
-        // Avvalgi post matnli teaser bo‘lsa, uni posterli katalog postiga almashtiramiz.
+        // Eski post turi yangi formatga mos kelmasa, uni qayta yaratamiz.
+        console.warn('Catalog post edit failed; replacing message:', error.description || error.message);
         try { await bot.telegram.deleteMessage(config.catalogChannelId, oldMessageId); } catch (_) {}
       }
     }
