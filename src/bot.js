@@ -355,6 +355,36 @@ bot.action(/^addtype:(movie|series)$/,async ctx=>{
     [ctx.from.id,JSON.stringify({type:ctx.match[1]})]);
   return ctx.reply('Kontent nomini yuboring:');
 });
+bot.action(/^addskip:(poster|year|categories|age_rating|studio)$/,async ctx=>{
+  if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
+  await ctx.answerCbQuery();
+  const transitions={
+    poster:['poster','year','Chiqarilgan yilini yuboring (masalan 2024) yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:year')]])],
+    year:['year','categories','Kategoriyalarni vergul bilan yuboring (masalan: Jangari, Drama) yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:categories')]])],
+    categories:['categories','age_rating','Yosh chegarasini tanlang yoki o‘zingiz yozing:',Markup.inlineKeyboard([['0+','6+','7+'].map(v=>Markup.button.callback(v,'addage:'+encodeURIComponent(v))),['9+','10+','12+'].map(v=>Markup.button.callback(v,'addage:'+encodeURIComponent(v))),['13+','16+','18+'].map(v=>Markup.button.callback(v,'addage:'+encodeURIComponent(v))),[Markup.button.callback('✍️ Qo‘lda yozish','addage:custom')],[Markup.button.callback('⏭ Davom etish','addskip:age_rating')]])],
+    age_rating:['age_rating','studio','Qaysi studiya mahsuloti? Masalan: Warner Bros. yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:studio')]])],
+    studio:['studio','code','Kontent kodini yuboring (1–8 raqam) yoki RANDOM deb yozing.',null]
+  };
+  const [expected,next,prompt,keyboard]=transitions[ctx.match[1]];
+  const session=await adminSession(ctx.from.id);
+  if (!session || session.step!==expected) return ctx.reply('Bu bosqich allaqachon yakunlangan.');
+  await pool.query("UPDATE admin_sessions SET step=$2,data=CASE WHEN $3='categories' THEN data || '{\"categories\":[]}'::jsonb ELSE data END,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,next,next]);
+  return ctx.reply(prompt,keyboard || undefined);
+});
+bot.action(/^addage:(.+)$/,async ctx=>{
+  if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
+  const choice=decodeURIComponent(ctx.match[1]);
+  const session=await adminSession(ctx.from.id);
+  if (!session || session.step!=='age_rating') return ctx.answerCbQuery('Yosh chegarasi bosqichi faol emas.',{show_alert:true});
+  if (choice==='custom') {
+    await ctx.answerCbQuery();
+    return ctx.reply('Yosh chegarasini qo‘lda yozing (masalan 14+, PG-13). 10 belgigacha:');
+  }
+  await ctx.answerCbQuery('Tanlandi: '+choice);
+  await pool.query("UPDATE admin_sessions SET step='studio',data=data || $2::jsonb,updated_at=NOW() WHERE telegram_user_id=$1",
+    [ctx.from.id,JSON.stringify({age_rating:choice})]);
+  return ctx.reply('Qaysi studiya mahsuloti? Masalan: Warner Bros. yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:studio')]]));
+});
 bot.on('photo',async(ctx,next)=>{
   if (!isAdmin(ctx)) return next();
   const s=await adminSession(ctx.from.id);
@@ -362,7 +392,7 @@ bot.on('photo',async(ctx,next)=>{
   const d={...s.data,poster_file_id:ctx.message.photo.at(-1).file_id};
   await pool.query("UPDATE admin_sessions SET step='year',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",
     [ctx.from.id,JSON.stringify(d)]);
-  return ctx.reply('Chiqarilgan yilini yuboring (masalan 2024).');
+  return ctx.reply('Chiqarilgan yilini yuboring (masalan 2024) yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:year')]]));
 });
 bot.on('text',async(ctx,next)=>{
   if (ctx.message.text.startsWith('/')) return next();
@@ -373,35 +403,28 @@ bot.on('text',async(ctx,next)=>{
       if (s.step==='title') {
         d.title=value;
         await pool.query("UPDATE admin_sessions SET step='poster',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
-        return ctx.reply('Poster rasmini yuboring.');
+        return ctx.reply('Poster rasmini yuboring yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:poster')]]));
       }
       if (s.step==='year') {
         if (!/^\d{4}$/.test(value)) return ctx.reply('Yilni 4 xonali raqamda yuboring.');
         d.year=Number(value);
         await pool.query("UPDATE admin_sessions SET step='categories',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
-        return ctx.reply('Kategoriyalarni vergul bilan yuboring (masalan: Jangari, Drama).');
+        return ctx.reply('Kategoriyalarni vergul bilan yuboring (masalan: Jangari, Drama) yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:categories')]]));
       }
       if (s.step==='categories') {
         d.categories=value.split(',').map(x=>x.trim()).filter(Boolean);
         await pool.query("UPDATE admin_sessions SET step='age_rating',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
-        return ctx.reply('Yosh chegarasini yuboring (masalan 12+, 16+, 18+). Ma’lumot yo‘q bo‘lsa - yuboring.');
+        return ctx.reply('Yosh chegarasini tanlang yoki o‘zingiz yozing:',Markup.inlineKeyboard([['0+','6+','7+'].map(v=>Markup.button.callback(v,'addage:'+encodeURIComponent(v))),['9+','10+','12+'].map(v=>Markup.button.callback(v,'addage:'+encodeURIComponent(v))),['13+','16+','18+'].map(v=>Markup.button.callback(v,'addage:'+encodeURIComponent(v))),[Markup.button.callback('✍️ Qo‘lda yozish','addage:custom')],[Markup.button.callback('⏭ Davom etish','addskip:age_rating')]]));
       }
       if (s.step==='age_rating') {
-        if (value !== '-' && !/^(0|[1-9]|1[0-8])\+$/.test(value)) return ctx.reply('Yosh chegarasi 0+ dan 18+ gacha bo‘lsin. Masalan: 12+ yoki 16+. Yo‘q bo‘lsa - yuboring.');
-        d.age_rating=value==='-' ? null : value;
-        const nextStep=d.type==='movie' ? 'duration_minutes' : 'studio';
-        await pool.query("UPDATE admin_sessions SET step=$2,data=$3,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,nextStep,JSON.stringify(d)]);
-        return ctx.reply(d.type==='movie' ? 'Film davomiyligini daqiqada yuboring (masalan 142). Ma’lumot yo‘q bo‘lsa - yuboring.' : 'Qaysi studiya mahsuloti? Masalan: Warner Bros. Ma’lumot yo‘q bo‘lsa - yuboring.');
-      }
-      if (s.step==='duration_minutes') {
-        if (value !== '-' && (!/^\d{1,3}$/.test(value) || Number(value)<1 || Number(value)>600)) return ctx.reply('Davomiylikni 1–600 daqiqa oralig‘ida kiriting yoki - yuboring.');
-        d.duration_minutes=value==='-' ? null : Number(value);
+        if (!value || value.length>10) return ctx.reply('Yosh chegarasi 1–10 belgidan oshmasin. Masalan: 14+, PG-13 yoki 18+.');
+        d.age_rating=value;
         await pool.query("UPDATE admin_sessions SET step='studio',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
-        return ctx.reply('Qaysi studiya mahsuloti? Masalan: Warner Bros. Ma’lumot yo‘q bo‘lsa - yuboring.');
+        return ctx.reply('Qaysi studiya mahsuloti? Masalan: Warner Bros. yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:studio')]]));
       }
       if (s.step==='studio') {
-        if (value !== '-' && value.length>150) return ctx.reply('Studiya nomi 150 belgidan oshmasin.');
-        d.studio=value==='-' ? null : value;
+        if (value.length>150) return ctx.reply('Studiya nomi 150 belgidan oshmasin.');
+        d.studio=value || null;
         await pool.query("UPDATE admin_sessions SET step='code',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
         return ctx.reply('Kontent kodini yuboring (1–8 raqam) yoki RANDOM deb yozing.');
       }
@@ -419,7 +442,7 @@ bot.on('text',async(ctx,next)=>{
         if (exists.rowCount) return ctx.reply('Bu kod band. Boshqa kod yuboring.');
         d.code=code;
         await pool.query("UPDATE admin_sessions SET step='confirm',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
-        return ctx.reply(`Tekshiring:\nTur: ${d.type}\nNomi: ${d.title}\nYil: ${d.year}\nKategoriya: ${d.categories.join(', ')}\nYosh chegarasi: ${d.age_rating || 'Ko‘rsatilmagan'}\nDavomiyligi: ${d.duration_minutes ? d.duration_minutes+' daqiqa' : 'Ko‘rsatilmagan'}\nStudiya: ${d.studio || 'Ko‘rsatilmagan'}\nKod: ${d.code}\n\nSaqlash uchun /confirm, bekor qilish uchun /cancel`);
+        return ctx.reply(`Tekshiring:\nTur: ${d.type}\nNomi: ${d.title}\nYil: ${d.year ?? 'Ko‘rsatilmagan'}\nKategoriya: ${d.categories?.join(', ') || 'Ko‘rsatilmagan'}\nYosh chegarasi: ${d.age_rating || 'Ko‘rsatilmagan'}\nDavomiyligi: Video yuklangach avtomatik aniqlanadi\nStudiya: ${d.studio || 'Ko‘rsatilmagan'}\nPoster: ${d.poster_file_id ? 'Yuklangan' : 'Yo‘q'}\nKod: ${d.code}\n\nSaqlash uchun /confirm, bekor qilish uchun /cancel`);
       }
       if (s.step==='add_movie_part') {
         const match=value.match(/^(\d{1,3})(?:\s+(.+))?$/);
@@ -471,7 +494,7 @@ bot.command('confirm',async ctx=>{
       'INSERT INTO contents (id,code,type,title,poster_file_id,year,age_rating,duration_minutes,studio) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
       [id,d.code,d.type,d.title,d.poster_file_id,d.year,d.age_rating || null,d.duration_minutes || null,d.studio || null]
     );
-    for (const name of d.categories) {
+    for (const name of (d.categories || [])) {
       const cat=await client.query(
         `INSERT INTO categories (name,slug) VALUES ($1,$2)
          ON CONFLICT (name) DO UPDATE SET name=EXCLUDED.name RETURNING id`,[name,slugify(name)]);
@@ -768,6 +791,26 @@ async function completeUpload(ctx,session,messageId,bytes,metadata={}) {
        status='available',updated_at=NOW() WHERE id=$11`,
       [config.archiveChannelId,copied.message_id,size || null,mb,metadata.width,metadata.height,
        metadata.duration,metadata.mimeType,metadata.fileName,metadata.fps,variantId]);
+    const movieContent=await pool.query(
+      "SELECT c.id,c.type FROM contents c JOIN content_units u ON u.content_id=c.id WHERE u.id=$1",
+      [data.unit_id]
+    );
+    if (movieContent.rowCount && movieContent.rows[0].type==='movie') {
+      await pool.query(
+        `UPDATE contents c SET duration_minutes=(
+           SELECT CASE WHEN COUNT(*)=0 THEN NULL ELSE CEIL(SUM(unit_duration)::numeric/60)::int END
+           FROM (
+             SELECT u.id,MAX(m.duration_seconds) AS unit_duration
+             FROM content_units u
+             JOIN media_variants m ON m.content_unit_id=u.id
+             WHERE u.content_id=c.id AND u.unit_type IN ('movie_main','movie_part')
+               AND m.status='available' AND m.duration_seconds>0
+             GROUP BY u.id
+           ) durations
+         ) WHERE c.id=$1`,
+        [movieContent.rows[0].id]
+      );
+    }
     await pool.query('DELETE FROM admin_sessions WHERE telegram_user_id=$1',[ctx.from.id]);
     let catalogNote='Katalog kanali yangilandi.';
     try {
