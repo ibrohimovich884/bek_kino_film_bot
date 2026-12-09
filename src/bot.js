@@ -368,7 +368,7 @@ bot.action(/^addskip:(poster|year|categories|age_rating|studio)$/,async ctx=>{
   const [expected,next,prompt,keyboard]=transitions[ctx.match[1]];
   const session=await adminSession(ctx.from.id);
   if (!session || session.step!==expected) return ctx.reply('Bu bosqich allaqachon yakunlangan.');
-  await pool.query("UPDATE admin_sessions SET step=$2,data=CASE WHEN $3='categories' THEN data || '{\"categories\":[]}'::jsonb ELSE data END,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,next,next]);
+  await pool.query("UPDATE admin_sessions SET step=$2,data=CASE WHEN $3='categories' THEN data || '{\"categories\":[]}'::jsonb ELSE data END,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,next,ctx.match[1]]);
   return ctx.reply(prompt,keyboard || undefined);
 });
 bot.action(/^addage:(.+)$/,async ctx=>{
