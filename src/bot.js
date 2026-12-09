@@ -1,9 +1,10 @@
 const { Telegraf, Markup } = require('telegraf');
+const crypto = require('node:crypto');
 const config = require('./config');
 const { pool } = require('./db');
 const { uniqueContentId, uniqueUploadCode, slugify } = require('./utils');
 const { escapeHtml, fitCaptionLines, formatDuration } = require('./utils/telegram');
-const { homeKeyboard } = require('./keyboards/mainMenu');
+const { homeKeyboard, adminMenuKeyboard } = require('./keyboards/mainMenu');
 const { detectVideoQuality, extractVideoMetadata } = require('./services/videoMetadata');
 const { createSubscriptionService } = require('./services/subscriptionService');
 const { createCatalogService } = require('./services/catalogService');
@@ -16,7 +17,50 @@ const { contentByCode, publishCatalog } = createCatalogService({
 });
 const adminSessions = createAdminSessionRepository(pool);
 const adminSession = adminSessions.getByTelegramUserId;
-const isAdmin = ctx => config.adminIds.includes(ctx.from?.id);
+const adminUsers = new Set();
+const pendingAdminAuth = new Set();
+const pendingPasswordChange = new Set();
+const loginFailures = new Map();
+const isAdmin = ctx => adminUsers.has(ctx.from?.id);
+
+function hashAdminPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(password, salt, 64, (error, derivedKey) => {
+      if (error) return reject(error);
+      resolve(salt + ':' + derivedKey.toString('hex'));
+    });
+  });
+}
+async function verifyAdminPassword(password) {
+  const result = await pool.query(
+    "SELECT setting_value FROM bot_settings WHERE setting_key='admin_password_hash'"
+  );
+  if (!result.rowCount) return false;
+  const [salt, stored] = result.rows[0].setting_value.split(':');
+  if (!salt || !stored) return false;
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(password, salt, 64, (error, derivedKey) => {
+      if (error) return reject(error);
+      const actual = Buffer.from(derivedKey.toString('hex'), 'hex');
+      const expected = Buffer.from(stored, 'hex');
+      resolve(actual.length === expected.length && crypto.timingSafeEqual(actual, expected));
+    });
+  });
+}
+async function initializeAdminPassword() {
+  const existing = await pool.query(
+    "SELECT 1 FROM bot_settings WHERE setting_key='admin_password_hash'"
+  );
+  if (!existing.rowCount) {
+    const passwordHash = await hashAdminPassword('0000');
+    await pool.query(
+      "INSERT INTO bot_settings (setting_key,setting_value) VALUES ('admin_password_hash',$1) ON CONFLICT (setting_key) DO NOTHING",
+      [passwordHash]
+    );
+    console.log('Default admin password initialized in database (hashed).');
+  }
+}
 
 async function catalogNotFound(ctx) {
   let catalogUrl = config.catalogUrl;
@@ -162,6 +206,66 @@ bot.start(async ctx=>{
   }
   return sendHome(ctx);
 });
+bot.command('admin',async ctx=>{
+  if (ctx.chat.type!=='private') return ctx.reply('Xavfsizlik uchun /admin buyrug‘ini bot bilan shaxsiy chatda yuboring.');
+  if (isAdmin(ctx)) return ctx.reply('Admin menyusi:',adminMenuKeyboard());
+  pendingAdminAuth.add(ctx.from.id);
+  return ctx.reply('🔐 Admin parolini yuboring (4 xonali raqam):');
+});
+bot.command('logout',async ctx=>{
+  pendingAdminAuth.delete(ctx.from.id);
+  pendingPasswordChange.delete(ctx.from.id);
+  adminUsers.delete(ctx.from.id);
+  await pool.query('DELETE FROM admin_sessions WHERE telegram_user_id=$1',[ctx.from.id]);
+  return ctx.reply('✅ Admin rejimidan chiqdingiz. Endi oddiy foydalanuvchisiz.',homeKeyboard());
+});
+bot.command('setadminpassword',async ctx=>{
+  if (!isAdmin(ctx)) return ctx.reply('Bu buyruq faqat admin uchun. Avval /admin orqali kiring.');
+  pendingPasswordChange.add(ctx.from.id);
+  return ctx.reply('Yangi 4 xonali admin parolini yuboring:');
+});
+bot.action('admin:add',async ctx=>{
+  if (!isAdmin(ctx)) return ctx.answerCbQuery('Avval /admin orqali kiring.',{show_alert:true});
+  await ctx.answerCbQuery();
+  await pool.query(
+    "INSERT INTO admin_sessions (telegram_user_id,step,data) VALUES ($1,'type','{}') ON CONFLICT (telegram_user_id) DO UPDATE SET step='type',data='{}',updated_at=NOW()",
+    [ctx.from.id]
+  );
+  return ctx.reply('Kontent turini tanlang:',Markup.inlineKeyboard([
+    [Markup.button.callback('🎬 Film','addtype:movie')],
+    [Markup.button.callback('📺 Serial','addtype:series')]
+  ]));
+});
+bot.action('admin:upload',async ctx=>{
+  if (!isAdmin(ctx)) return ctx.answerCbQuery('Avval /admin orqali kiring.',{show_alert:true});
+  await ctx.answerCbQuery();
+  await pool.query(
+    "INSERT INTO admin_sessions (telegram_user_id,step,data) VALUES ($1,'upload_content','{}') ON CONFLICT (telegram_user_id) DO UPDATE SET step='upload_content',data='{}',updated_at=NOW()",
+    [ctx.from.id]
+  );
+  return showUploadContents(ctx,0);
+});
+bot.action('admin:stats',async ctx=>{
+  if (!isAdmin(ctx)) return ctx.answerCbQuery('Avval /admin orqali kiring.',{show_alert:true});
+  await ctx.answerCbQuery();
+  return ctx.reply('Statistikani ko‘rish uchun /stats buyrug‘ini yuboring.');
+});
+bot.action('admin:commands',async ctx=>{
+  if (!isAdmin(ctx)) return ctx.answerCbQuery('Avval /admin orqali kiring.',{show_alert:true});
+  await ctx.answerCbQuery();
+  return ctx.reply(
+    '🧰 <b>Admin buyruqlari</b>\\n/add — kino yoki serial qo‘shish\\n/upload — video yuklash\\n/addunit — qism/epizod qo‘shish\\n/publish KOD — kanal postini yangilash\\n/stats — statistika\\n/checkchannels — kanallarni tekshirish\\n/setadminpassword — parolni almashtirish\\n/cancel — joriy jarayonni bekor qilish\\n/logout — admin rejimidan chiqish',
+    {parse_mode:'HTML',...adminMenuKeyboard()}
+  );
+});
+bot.action('admin:logout',async ctx=>{
+  if (!isAdmin(ctx)) return ctx.answerCbQuery('Admin sessiyasi faol emas.',{show_alert:true});
+  await ctx.answerCbQuery('Admin rejimidan chiqildi');
+  adminUsers.delete(ctx.from.id);
+  pendingPasswordChange.delete(ctx.from.id);
+  await pool.query('DELETE FROM admin_sessions WHERE telegram_user_id=$1',[ctx.from.id]);
+  return ctx.reply('Admin rejimidan chiqdingiz.',homeKeyboard());
+});
 bot.command('help',async ctx=>{
   if (!(await checkSubscription(ctx))) return;
   return ctx.reply('ℹ️ <b>Botdan foydalanish</b>\n1. Kino kodini yuboring.\n2. Qism yoki epizodni tanlang.\n3. Til va sifatni tanlang.\n4. Video avtomatik yuboriladi.\n\nKategoriyalar va yangi kinolarni menyudan ochishingiz mumkin.',{parse_mode:'HTML',...homeKeyboard()});
@@ -197,8 +301,12 @@ bot.command('new',async ctx=>{
   if (!(await checkSubscription(ctx))) return;
   const r=await pool.query("SELECT id,title,code FROM contents WHERE status='active' ORDER BY created_at DESC LIMIT 10");
   if (!r.rowCount) return ctx.reply('Hozircha kontent yo‘q.');
-  return ctx.reply('🆕 Yangi qo‘shilganlar:',Markup.inlineKeyboard([
-    ...r.rows.map(c=>[Markup.button.callback(`${c.title} · ${c.code}`,`content:${c.id}`)]),
+  const movieRows=[];
+  for (let i=0;i<r.rows.length;i+=2) {
+    movieRows.push(r.rows.slice(i,i+2).map(c=>Markup.button.callback(`${c.title} · ${c.code}`,`content:${c.id}`)));
+  }
+  return ctx.reply('🆕 Yangi qo‘shilganlar · oxirgi 10 ta:',Markup.inlineKeyboard([
+    ...movieRows,
     [Markup.button.callback('🏠 Bosh menyu','home')]
   ]));
 });
@@ -221,10 +329,35 @@ bot.action('home:new',async ctx=>{
   if (!(await checkSubscription(ctx))) return;
   const r=await pool.query("SELECT id,title,code FROM contents WHERE status='active' ORDER BY created_at DESC LIMIT 10");
   if (!r.rowCount) return ctx.reply('Hozircha kontent yo‘q.',homeKeyboard());
-  return ctx.reply('🆕 Yangi qo‘shilganlar:',Markup.inlineKeyboard([
-    ...r.rows.map(c=>[Markup.button.callback(`${c.title} · ${c.code}`,`content:${c.id}`)]),
+  const movieRows=[];
+  for (let i=0;i<r.rows.length;i+=2) {
+    movieRows.push(r.rows.slice(i,i+2).map(c=>Markup.button.callback(`${c.title} · ${c.code}`,`content:${c.id}`)));
+  }
+  return ctx.reply('🆕 Yangi qo‘shilganlar · oxirgi 10 ta:',Markup.inlineKeyboard([
+    ...movieRows,
     [Markup.button.callback('🏠 Bosh menyu','home')]
   ]));
+});
+bot.action('home:popular',async ctx=>{
+  await ctx.answerCbQuery();
+  if (!(await checkSubscription(ctx))) return;
+  const r=await pool.query(`SELECT c.id,c.title,c.code,COALESCE(SUM(v.view_count),0)::int AS views
+    FROM contents c LEFT JOIN content_views v ON v.content_id=c.id
+    WHERE c.status='active' GROUP BY c.id ORDER BY views DESC,c.created_at DESC LIMIT 10`);
+  if (!r.rowCount) return ctx.reply('Hozircha mashhur kontent yo‘q.',homeKeyboard());
+  const rows=r.rows.map(c=>[Markup.button.callback(`${c.title} · ${c.views} ▶️`,`content:${c.id}`)]);
+  return ctx.reply('🔥 Eng ko‘p ko‘rilgan kinolar:',Markup.inlineKeyboard([...rows,[Markup.button.callback('🏠 Bosh menyu','home')]]));
+});
+bot.action('home:top',async ctx=>{
+  await ctx.answerCbQuery();
+  if (!(await checkSubscription(ctx))) return;
+  const r=await pool.query(`SELECT c.id,c.title,c.code,ROUND(AVG(cr.rating)::numeric,1) AS score,COUNT(cr.rating)::int AS votes
+    FROM contents c JOIN content_ratings cr ON cr.content_id=c.id
+    WHERE c.status='active' GROUP BY c.id HAVING COUNT(cr.rating)>0
+    ORDER BY AVG(cr.rating) DESC,COUNT(cr.rating) DESC LIMIT 10`);
+  if (!r.rowCount) return ctx.reply('Hali reyting berilgan kinolar yo‘q.',homeKeyboard());
+  const rows=r.rows.map(c=>[Markup.button.callback(`${c.title} · ⭐ ${c.score}/5`,`content:${c.id}`)]);
+  return ctx.reply('⭐ Eng yuqori baholangan kinolar:',Markup.inlineKeyboard([...rows,[Markup.button.callback('🏠 Bosh menyu','home')]]));
 });
 bot.action('subscription:check',async ctx=>{
   if (await subscribed(ctx)) { await ctx.answerCbQuery('Obuna tasdiqlandi'); return ctx.reply('✅ Endi kino kodini yuboring.'); }
@@ -404,6 +537,41 @@ bot.on('photo',async(ctx,next)=>{
   return ctx.reply('Chiqarilgan yilini yuboring (masalan 2024) yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:year')]]));
 });
 bot.on('text',async(ctx,next)=>{
+  const textValue=ctx.message.text.trim();
+  if (pendingAdminAuth.has(ctx.from.id)) {
+    if (textValue.startsWith('/')) return next();
+    const failure=loginFailures.get(ctx.from.id) || {count:0,lockedUntil:0};
+    if (Date.now()<failure.lockedUntil) {
+      const seconds=Math.ceil((failure.lockedUntil-Date.now())/1000);
+      return ctx.reply(`🔒 Juda ko‘p xato urinish. ${seconds} soniyadan keyin qayta urinib ko‘ring.`);
+    }
+    if (!/^\\d{4}$/.test(textValue)) return ctx.reply('Parol aynan 4 xonali raqam bo‘lishi kerak.');
+    const valid=await verifyAdminPassword(textValue);
+    if (!valid) {
+      failure.count+=1;
+      if (failure.count>=5) { failure.count=0; failure.lockedUntil=Date.now()+15*60*1000; }
+      loginFailures.set(ctx.from.id,failure);
+      return ctx.reply(failure.lockedUntil>Date.now()
+        ? '⛔ 5 marta xato kiritildi. 15 daqiqaga bloklandingiz.'
+        : '❌ Parol noto‘g‘ri. Qayta urinib ko‘ring.');
+    }
+    pendingAdminAuth.delete(ctx.from.id);
+    loginFailures.delete(ctx.from.id);
+    adminUsers.add(ctx.from.id);
+    return ctx.reply('✅ Admin rejimi yoqildi. Boshqaruv menyusi:',adminMenuKeyboard());
+  }
+  if (pendingPasswordChange.has(ctx.from.id)) {
+    if (textValue.startsWith('/')) return next();
+    if (!isAdmin(ctx)) { pendingPasswordChange.delete(ctx.from.id); return ctx.reply('Admin sessiyasi tugagan.'); }
+    if (!/^\\d{4}$/.test(textValue)) return ctx.reply('Yangi parol aynan 4 xonali raqam bo‘lishi kerak.');
+    const passwordHash=await hashAdminPassword(textValue);
+    await pool.query(
+      "INSERT INTO bot_settings (setting_key,setting_value) VALUES ('admin_password_hash',$1) ON CONFLICT (setting_key) DO UPDATE SET setting_value=EXCLUDED.setting_value,updated_at=NOW()",
+      [passwordHash]
+    );
+    pendingPasswordChange.delete(ctx.from.id);
+    return ctx.reply('✅ Admin paroli yangilandi.');
+  }
   if (ctx.message.text.startsWith('/')) return next();
   if (isAdmin(ctx)) {
     const s=await adminSession(ctx.from.id);
@@ -955,4 +1123,4 @@ bot.catch((error,ctx)=>{
   console.error('Bot error:',error);
   if (ctx?.reply) ctx.reply('Xatolik yuz berdi. Keyinroq urinib ko‘ring.').catch(()=>{});
 });
-module.exports = { bot, channelDiagnostics };
+module.exports = { bot, channelDiagnostics, initializeAdminPassword };
