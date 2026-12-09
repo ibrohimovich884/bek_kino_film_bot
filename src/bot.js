@@ -268,7 +268,7 @@ async function sendRatingPrompt(ctx,contentId) {
     `⭐ <b>${escapeHtml(content.rows[0].title)}</b> filmini baholang!`,
     `BEK reytingi: ${avg===null?'Hali baholanmagan':avg+'/10'} (${count} ta baho)`,
     mine.rowCount ? `Sizning bahoyingiz: ${mine.rows[0].rating}/10. Uni o‘zgartirishingiz mumkin.` : '1 dan 10 gacha baho tanlang.'
-  ].join('\\n');
+  ].join('\n');
   return ctx.reply(text,{
     parse_mode:'HTML',
     ...Markup.inlineKeyboard([
