@@ -85,12 +85,11 @@ async function showContent(ctx,content,edit=false) {
     return [Markup.button.callback(label,`unit:${u.id}`)];
   });
   const ratingRows=[
-    [1,2,3,4,5].map(n=>Markup.button.callback(String(n),`rate:${content.id}:${n}`)),
-    [6,7,8,9,10].map(n=>Markup.button.callback(String(n),`rate:${content.id}:${n}`))
+    [1,2,3,4,5].map(n=>Markup.button.callback(`⭐${n}`,`rate:${content.id}:${n}`)),
+    [6,7,8,9,10].map(n=>Markup.button.callback(`⭐${n}`,`rate:${content.id}:${n}`))
   ];
   const keyboard=Markup.inlineKeyboard([
     ...(buttons.length ? buttons : [[Markup.button.callback('Video hali qo‘shilmagan','noop')]]),
-    [Markup.button.callback('⭐ Kinoni baholash (1–10)','noop')],
     ...ratingRows,
     [Markup.button.callback('🏠 Bosh menyu','home')]
   ]);
