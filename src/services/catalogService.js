@@ -61,7 +61,7 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
       sent = await bot.telegram.sendMessage(config.catalogChannelId, teaserText, {
         parse_mode: 'HTML',
         disable_web_page_preview: true,
-        ...(botUrl ? { ...Markup.inlineKeyboard([[Markup.button.url('🤖 Botga o‘tish', botUrl)]) } : {})
+        ...(botUrl ? { reply_markup: Markup.inlineKeyboard([[Markup.button.url('🤖 Botga o‘tish', botUrl)]]).reply_markup } : {})
       });
       await pool.query(
         'UPDATE contents SET public_chat_id=$1,public_message_id=$2 WHERE id=$3',
