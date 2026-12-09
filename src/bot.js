@@ -72,8 +72,8 @@ async function showContent(ctx,content,edit=false) {
     content.duration_minutes ? `⏱ Davomiyligi: ${Math.floor(content.duration_minutes/60) ? Math.floor(content.duration_minutes/60)+' soat ' : ''}${content.duration_minutes%60 ? content.duration_minutes%60+' daqiqa' : ''}`.trim() : null,
     content.studio ? `🏢 Studiya: ${escapeHtml(content.studio)}` : null,
     `🏷 ${(content.categories || []).map(escapeHtml).join(', ') || 'Kategoriya yo‘q'}`,
-    `⭐ BEK reytingi: ${avg === null ? 'Hali baholanmagan' : avg+'/10'} (${count} ta baho)`,
-    mine.rowCount ? `🗳 Sizning bahoyingiz: ${mine.rows[0].rating}/10` : null,
+    `⭐ BEK reytingi: ${avg === null ? 'Hali baholanmagan' : avg+'/5'} (${count} ta baho)`,
+    mine.rowCount ? `🗳 Sizning bahoyingiz: ${mine.rows[0].rating}/5` : null,
     `🔢 Kod: <code>${content.code}</code>`,
     content.description ? escapeHtml(content.description) : null
   ],1024);
@@ -85,8 +85,7 @@ async function showContent(ctx,content,edit=false) {
     return [Markup.button.callback(label,`unit:${u.id}`)];
   });
   const ratingRows=[
-    [1,2,3,4,5].map(n=>Markup.button.callback(`⭐${n}`,`rate:${content.id}:${n}`)),
-    [6,7,8,9,10].map(n=>Markup.button.callback(`⭐${n}`,`rate:${content.id}:${n}`))
+    [1,2,3,4,5].map(n=>Markup.button.callback(`⭐${n}`,`rate:${content.id}:${n}`))
   ];
   const keyboard=Markup.inlineKeyboard([
     ...(buttons.length ? buttons : [[Markup.button.callback('Video hali qo‘shilmagan','noop')]]),
@@ -266,14 +265,13 @@ async function sendRatingPrompt(ctx,contentId) {
   const count=summary.rows[0].count;
   const text=[
     `⭐ <b>${escapeHtml(content.rows[0].title)}</b> filmini baholang!`,
-    `BEK reytingi: ${avg===null?'Hali baholanmagan':avg+'/10'} (${count} ta baho)`,
-    mine.rowCount ? `Sizning bahoyingiz: ${mine.rows[0].rating}/10. Uni o‘zgartirishingiz mumkin.` : '1 dan 10 gacha baho tanlang.'
+    `BEK reytingi: ${avg===null?'Hali baholanmagan':avg+'/5'} (${count} ta baho)`,
+    mine.rowCount ? `Sizning bahoyingiz: ${mine.rows[0].rating}/5. Uni o‘zgartirishingiz mumkin.` : '1 dan 5 gacha baho tanlang.'
   ].join('\n');
   return ctx.reply(text,{
     parse_mode:'HTML',
     ...Markup.inlineKeyboard([
-      [1,2,3,4,5].map(n=>Markup.button.callback(`⭐${n}`,`rate:${contentId}:${n}`)),
-      [6,7,8,9,10].map(n=>Markup.button.callback(`⭐${n}`,`rate:${contentId}:${n}`))
+      [1,2,3,4,5].map(n=>Markup.button.callback(`⭐${n}`,`rate:${contentId}:${n}`))
     ])
   });
 }
@@ -324,14 +322,14 @@ bot.action(/^variant:(\d+)$/,async ctx=>{
 bot.action(/^rate:(\d+):(\d+)$/,async ctx=>{
   if (!(await checkSubscription(ctx))) return;
   const contentId=Number(ctx.match[1]), score=Number(ctx.match[2]);
-  if (score<1 || score>10) return ctx.answerCbQuery('Baho 1 dan 10 gacha bo‘lishi kerak.',{show_alert:true});
+  if (score<1 || score>5) return ctx.answerCbQuery('Baho 1 dan 5 gacha bo‘lishi kerak.',{show_alert:true});
   await pool.query(
     `INSERT INTO content_ratings (content_id,telegram_user_id,rating)
      VALUES ($1,$2,$3)
      ON CONFLICT (content_id,telegram_user_id) DO UPDATE SET rating=EXCLUDED.rating,updated_at=NOW()`,
     [contentId,ctx.from.id,score]
   );
-  await ctx.answerCbQuery('⭐ Bahoyingiz saqlandi: '+score+'/10');
+  await ctx.answerCbQuery('⭐ Bahoyingiz saqlandi: '+score+'/5');
   const item=await pool.query('SELECT code FROM contents WHERE id=$1 AND status=\'active\'',[contentId]);
   if (!item.rowCount) return;
   const content=await contentByCode(item.rows[0].code);
