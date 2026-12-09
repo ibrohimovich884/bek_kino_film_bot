@@ -39,11 +39,11 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
     // Kontent nomi, poster va kino kodi kanalga chiqarilmaydi.
     if (!variantsResult.rowCount) {
       const teaserText = [
-        '🔥 <b>TEZ KUNDA!</b>',
+        '🚀 <b>TEZ KUNDA!</b>',
         '',
-        '🎬 Yangi premyera',
+        '🍿 <b>Yangi premyera</b>',
         '',
-        botUrl ? `👇 Tomosha qilish uchun botga o‘ting: <a href="${botUrl}">BEK KINO FILM</a>` : '👇 BEK KINO FILM botiga o‘ting.'
+        botUrl ? `📲 Tomosha qilish uchun botga o‘ting: <a href="${botUrl}">BEK KINO FILM</a>` : '👇 BEK KINO FILM botiga o‘ting.'
       ].join('\n');
       // Teaser har doim poster bilan chiqadi (poster yuklangan bo‘lsa).
       // Eski matnli/rasmli postni almashtirib, yangi formatni yuboramiz.
@@ -75,17 +75,17 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
     const caption = [
       `🎬 <b>${escapeHtml(content.title)}</b>`,
       '',
-      content.year ? `📅 ${content.year}` : null,
-      content.age_rating ? `🔞 ${escapeHtml(content.age_rating)}` : null,
-      content.duration_minutes ? `⏱ ${content.duration_minutes} daqiqa` : null,
-      content.studio ? `🏢 ${escapeHtml(content.studio)}` : null,
-      content.categories?.length ? `🏷 ${content.categories.map(escapeHtml).join(', ')}` : null,
-      `🌐 ${languages.split(', ').map(escapeHtml).join(', ')}`,
-      qualities ? `🎞 ${qualities.split(', ').map(escapeHtml).join(', ')}` : null,
+      content.year ? `📆 <b>Yili:</b> ${content.year}` : null,
+      content.age_rating ? `🔞 <b>Yosh chegarasi:</b> ${escapeHtml(content.age_rating)}` : null,
+      content.duration_minutes ? `⏳ <b>Davomiyligi:</b> ${content.duration_minutes} daqiqa` : null,
+      content.studio ? `🏢 <b>Studiya:</b> ${escapeHtml(content.studio)}` : null,
+      content.categories?.length ? `🎭 <b>Janr:</b> ${content.categories.map(escapeHtml).join(', ')}` : null,
+      `🌍 <b>Tili:</b> ${languages.split(', ').map(escapeHtml).join(', ')}`,
+      qualities ? `🎞 <b>Sifati:</b> ${qualities.split(', ').map(escapeHtml).join(', ')}` : null,
       '',
-      `🔢 Kino kodi: <code>${escapeHtml(content.code)}</code>`,
-      botUrl ? `🤖 <a href="${botUrl}?start=${encodeURIComponent(content.code)}">Botda ko‘rish</a>` : null
-    ].filter(line => line !== null).join('\n');
+      `🔑 <b>Kino kodi:</b> <code>${escapeHtml(content.code)}</code>`,
+      botUrl ? `▶️ <a href="${botUrl}?start=${encodeURIComponent(content.code)}">Tomosha qilish</a>` : null
+    ].filter(line => line !== null).join('\\n');
 
     if (oldMessageId) {
       try {
