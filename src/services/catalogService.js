@@ -44,7 +44,7 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
         '🎬 Yangi premyera',
         '',
         botUrl ? `👇 Tomosha qilish uchun botga o‘ting: <a href="${botUrl}">BEK KINO FILM</a>` : '👇 BEK KINO FILM botiga o‘ting.'
-      ].join('\\n');
+      ].join('\n');
       let sent;
       if (oldMessageId) {
         try {
@@ -82,7 +82,7 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
       '',
       `🔢 Kino kodi: <code>${escapeHtml(content.code)}</code>`,
       botUrl ? `🤖 <a href="${botUrl}?start=${encodeURIComponent(content.code)}">Botda ko‘rish</a>` : null
-    ].filter(line => line !== null).join('\\n');
+    ].filter(line => line !== null).join('\n');
 
     if (oldMessageId) {
       try {
