@@ -45,24 +45,24 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
         '',
         botUrl ? `👇 Tomosha qilish uchun botga o‘ting: <a href="${botUrl}">BEK KINO FILM</a>` : '👇 BEK KINO FILM botiga o‘ting.'
       ].join('\n');
-      let sent;
+      // Teaser har doim poster bilan chiqadi (poster yuklangan bo‘lsa).
+      // Eski matnli/rasmli postni almashtirib, yangi formatni yuboramiz.
       if (oldMessageId) {
-        try {
-          await bot.telegram.editMessageText(
-            config.catalogChannelId, oldMessageId, undefined, teaserText,
-            { parse_mode: 'HTML', disable_web_page_preview: true }
-          );
-          return { published: true, updated: true, teaser: true };
-        } catch (error) {
-          // Old post rasm bo‘lishi mumkin; uni matnli teaser bilan almashtiramiz.
-          try { await bot.telegram.deleteMessage(config.catalogChannelId, oldMessageId); } catch (_) {}
-        }
+        try { await bot.telegram.deleteMessage(config.catalogChannelId, oldMessageId); } catch (_) {}
       }
-      sent = await bot.telegram.sendMessage(config.catalogChannelId, teaserText, {
+      const teaserOptions = {
+        caption: teaserText,
         parse_mode: 'HTML',
-        disable_web_page_preview: true,
+        protect_content: true,
         ...(botUrl ? { reply_markup: Markup.inlineKeyboard([[Markup.button.url('🤖 Botga o‘tish', botUrl)]]).reply_markup } : {})
-      });
+      };
+      const sent = content.poster_file_id
+        ? await bot.telegram.sendPhoto(config.catalogChannelId, content.poster_file_id, teaserOptions)
+        : await bot.telegram.sendMessage(config.catalogChannelId, teaserText, {
+            parse_mode: 'HTML',
+            disable_web_page_preview: true,
+            ...(botUrl ? { reply_markup: Markup.inlineKeyboard([[Markup.button.url('🤖 Botga o‘tish', botUrl)]]).reply_markup } : {})
+          });
       await pool.query(
         'UPDATE contents SET public_chat_id=$1,public_message_id=$2 WHERE id=$3',
         [sent.chat.id, sent.message_id, contentId]
