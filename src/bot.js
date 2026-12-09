@@ -21,7 +21,7 @@ const adminUsers = new Set();
 const pendingAdminAuth = new Set();
 const pendingPasswordChange = new Set();
 const loginFailures = new Map();
-const isAdmin = ctx => adminUsers.has(ctx.from?.id);
+const isAdmin = ctx => ctx.chat?.type === 'private' && adminUsers.has(ctx.from?.id);
 
 function hashAdminPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -248,13 +248,13 @@ bot.action('admin:upload',async ctx=>{
 bot.action('admin:stats',async ctx=>{
   if (!isAdmin(ctx)) return ctx.answerCbQuery('Avval /admin orqali kiring.',{show_alert:true});
   await ctx.answerCbQuery();
-  return ctx.reply('Statistikani ko‘rish uchun /stats buyrug‘ini yuboring.');
+  return sendStats(ctx);
 });
 bot.action('admin:commands',async ctx=>{
   if (!isAdmin(ctx)) return ctx.answerCbQuery('Avval /admin orqali kiring.',{show_alert:true});
   await ctx.answerCbQuery();
   return ctx.reply(
-    '🧰 <b>Admin buyruqlari</b>\\n/add — kino yoki serial qo‘shish\\n/upload — video yuklash\\n/addunit — qism/epizod qo‘shish\\n/publish KOD — kanal postini yangilash\\n/stats — statistika\\n/checkchannels — kanallarni tekshirish\\n/setadminpassword — parolni almashtirish\\n/cancel — joriy jarayonni bekor qilish\\n/logout — admin rejimidan chiqish',
+    '🧰 <b>Admin buyruqlari</b>\n/add — kino yoki serial qo‘shish\n/upload — video yuklash\n/addunit — qism/epizod qo‘shish\n/publish KOD — kanal postini yangilash\n/stats — statistika\n/checkchannels — kanallarni tekshirish\n/setadminpassword — parolni almashtirish\n/cancel — joriy jarayonni bekor qilish\n/logout — admin rejimidan chiqish',
     {parse_mode:'HTML',...adminMenuKeyboard()}
   );
 });
@@ -539,6 +539,7 @@ bot.on('photo',async(ctx,next)=>{
 bot.on('text',async(ctx,next)=>{
   const textValue=ctx.message.text.trim();
   if (pendingAdminAuth.has(ctx.from.id)) {
+    if (ctx.chat.type!=='private') return ctx.reply('Parolni bot bilan shaxsiy chatda yuboring.');
     if (textValue.startsWith('/')) return next();
     const failure=loginFailures.get(ctx.from.id) || {count:0,lockedUntil:0};
     if (Date.now()<failure.lockedUntil) {
@@ -561,6 +562,7 @@ bot.on('text',async(ctx,next)=>{
     return ctx.reply('✅ Admin rejimi yoqildi. Boshqaruv menyusi:',adminMenuKeyboard());
   }
   if (pendingPasswordChange.has(ctx.from.id)) {
+    if (ctx.chat.type!=='private') return ctx.reply('Yangi parolni shaxsiy chatda yuboring.');
     if (textValue.startsWith('/')) return next();
     if (!isAdmin(ctx)) { pendingPasswordChange.delete(ctx.from.id); return ctx.reply('Admin sessiyasi tugagan.'); }
     if (!/^\\d{4}$/.test(textValue)) return ctx.reply('Yangi parol aynan 4 xonali raqam bo‘lishi kerak.');
@@ -1081,7 +1083,7 @@ bot.command('checkchannels',async ctx=>{
   return ctx.reply('🔎 Kanal sozlamalari:\n' + await channelDiagnostics());
 });
 
-bot.command('stats',async ctx=>{
+async function sendStats(ctx) {
   if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
   const q=await Promise.all([
     pool.query('SELECT COUNT(*)::int n FROM contents'),
@@ -1114,7 +1116,8 @@ bot.command('stats',async ctx=>{
     `<b>🔥 TOP 10 ENG KO‘P YUBORILGAN KINO</b>\n${top}`,
     {parse_mode:'HTML'}
   );
-});
+}
+bot.command('stats',sendStats);
 
 // Video arxivga botning /upload sessiyasi orqali ko'chiriladi va
 // copyMessage qaytargan message_id bo'yicha bevosita bazaga bog'lanadi.
