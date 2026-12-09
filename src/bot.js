@@ -330,10 +330,19 @@ bot.action(/^rate:(\d+):(\d+)$/,async ctx=>{
     [contentId,ctx.from.id,score]
   );
   await ctx.answerCbQuery('⭐ Bahoyingiz saqlandi: '+score+'/5');
-  const item=await pool.query('SELECT code FROM contents WHERE id=$1 AND status=\'active\'',[contentId]);
+  const [item,summary]=await Promise.all([
+    pool.query("SELECT title FROM contents WHERE id=$1 AND status='active'",[contentId]),
+    pool.query('SELECT ROUND(AVG(rating)::numeric,1) AS average,COUNT(*)::int AS count FROM content_ratings WHERE content_id=$1',[contentId])
+  ]);
   if (!item.rowCount) return;
-  const content=await contentByCode(item.rows[0].code);
-  return showContent(ctx,content,true);
+  const average=summary.rows[0].average;
+  const count=summary.rows[0].count;
+  // Baholash xabarini shu zahoti yakuniy holatga almashtiramiz:
+  // tugmalar yo‘qoladi va alohida baholash oynasi ochiq qolmaydi.
+  return ctx.editMessageText(
+    `✅ <b>Bahoyingiz qabul qilindi!</b>\\n\\n🎬 ${escapeHtml(item.rows[0].title)}\\n⭐ Sizning bahoyingiz: <b>${score}/5</b>\\n📊 BEK reytingi: ${average}/5 (${count} ta baho)`,
+    { parse_mode: 'HTML' }
+  );
 });
 bot.action('noop',ctx=>ctx.answerCbQuery('Bu tugma hozircha faol emas.'));
 
