@@ -100,11 +100,10 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
       }
     }
 
-    const sent = await bot.telegram.sendPhoto(
-      config.catalogChannelId,
-      content.poster_file_id,
-      { caption, parse_mode: 'HTML', protect_content: true }
-    );
+    const sent = content.poster_file_id
+      ? await bot.telegram.sendPhoto(config.catalogChannelId,content.poster_file_id,{caption,parse_mode:'HTML',protect_content:true})
+      : await bot.telegram.sendMessage(config.catalogChannelId,caption,{parse_mode:'HTML',disable_web_page_preview:true,
+          ...(botUrl ? {reply_markup:Markup.inlineKeyboard([[Markup.button.url('🤖 Botga o‘tish',`${botUrl}?start=${encodeURIComponent(content.code)}`)]]).reply_markup} : {})});
     await pool.query(
       'UPDATE contents SET public_chat_id=$1,public_message_id=$2 WHERE id=$3',
       [sent.chat.id, sent.message_id, contentId]
