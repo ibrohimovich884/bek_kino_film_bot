@@ -25,51 +25,88 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
     if (!content) throw new Error('Kontent bazadan topilmadi.');
 
     const variantsResult = await pool.query(
-      `SELECT DISTINCT language,quality,file_size_mb
+      `SELECT DISTINCT language,quality
        FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id
        WHERE u.content_id=$1 AND m.status='available' ORDER BY language,quality`,
       [contentId]
     );
 
+    const username = config.botUsername || bot.botInfo?.username || '';
+    const botUrl = username ? `https://t.me/${username}` : null;
+    const oldMessageId = content.public_message_id ? Number(content.public_message_id) : null;
+
+    // Video hali arxivlanmagan: faqat sirli "Tez kunda" e'loni.
+    // Kontent nomi, poster va kino kodi kanalga chiqarilmaydi.
+    if (!variantsResult.rowCount) {
+      const teaserText = [
+        '🔥 <b>TEZ KUNDA!</b>',
+        '',
+        '🎬 Yangi premyera',
+        '',
+        botUrl ? `👇 Tomosha qilish uchun botga o‘ting: <a href="${botUrl}">BEK KINO FILM</a>` : '👇 BEK KINO FILM botiga o‘ting.'
+      ].join('\\n');
+      let sent;
+      if (oldMessageId) {
+        try {
+          await bot.telegram.editMessageText(
+            config.catalogChannelId, oldMessageId, undefined, teaserText,
+            { parse_mode: 'HTML', disable_web_page_preview: true }
+          );
+          return { published: true, updated: true, teaser: true };
+        } catch (error) {
+          // Old post rasm bo‘lishi mumkin; uni matnli teaser bilan almashtiramiz.
+          try { await bot.telegram.deleteMessage(config.catalogChannelId, oldMessageId); } catch (_) {}
+        }
+      }
+      sent = await bot.telegram.sendMessage(config.catalogChannelId, teaserText, {
+        parse_mode: 'HTML',
+        disable_web_page_preview: true,
+        ...(botUrl ? { ...Markup.inlineKeyboard([[Markup.button.url('🤖 Botga o‘tish', botUrl)]) } : {})
+      });
+      await pool.query(
+        'UPDATE contents SET public_chat_id=$1,public_message_id=$2 WHERE id=$3',
+        [sent.chat.id, sent.message_id, contentId]
+      );
+      return { published: true, updated: false, teaser: true, messageId: sent.message_id };
+    }
+
     const languages = [...new Set(variantsResult.rows.map(item => item.language))].join(', ');
     const qualities = [...new Set(variantsResult.rows.map(item => item.quality))].join(', ');
-    const username = config.botUsername || bot.botInfo?.username || '';
-
     const caption = [
       `🎬 <b>${escapeHtml(content.title)}</b>`,
       '',
       content.year ? `📅 ${content.year}` : null,
       content.categories?.length ? `🏷 ${content.categories.map(escapeHtml).join(', ')}` : null,
-      languages ? `🌐 ${languages.split(', ').map(escapeHtml).join(', ')}` : `🌐 Video tayyorlanmoqda`,
+      `🌐 ${languages.split(', ').map(escapeHtml).join(', ')}`,
       qualities ? `🎞 ${qualities.split(', ').map(escapeHtml).join(', ')}` : null,
       '',
       `🔢 Kino kodi: <code>${escapeHtml(content.code)}</code>`,
-      username ? `🤖 <a href="https://t.me/${username}?start=${encodeURIComponent(content.code)}">@${escapeHtml(username)}</a>` : null
-    ].filter(line => line !== null).join('\n');
+      botUrl ? `🤖 <a href="${botUrl}?start=${encodeURIComponent(content.code)}">Botda ko‘rish</a>` : null
+    ].filter(line => line !== null).join('\\n');
 
-    const extra = { parse_mode: 'HTML' };
-
-    if (content.public_message_id) {
-      await bot.telegram.editMessageCaption(
-        config.catalogChannelId,
-        Number(content.public_message_id),
-        undefined,
-        caption,
-        extra
-      );
-      return { published: true, updated: true };
+    if (oldMessageId) {
+      try {
+        await bot.telegram.editMessageCaption(
+          config.catalogChannelId, oldMessageId, undefined, caption,
+          { parse_mode: 'HTML' }
+        );
+        return { published: true, updated: true, teaser: false };
+      } catch (error) {
+        // Avvalgi post matnli teaser bo‘lsa, uni posterli katalog postiga almashtiramiz.
+        try { await bot.telegram.deleteMessage(config.catalogChannelId, oldMessageId); } catch (_) {}
+      }
     }
 
     const sent = await bot.telegram.sendPhoto(
       config.catalogChannelId,
       content.poster_file_id,
-      { caption, ...extra, protect_content: true }
+      { caption, parse_mode: 'HTML', protect_content: true }
     );
     await pool.query(
       'UPDATE contents SET public_chat_id=$1,public_message_id=$2 WHERE id=$3',
       [sent.chat.id, sent.message_id, contentId]
     );
-    return { published: true, updated: false, messageId: sent.message_id };
+    return { published: true, updated: false, teaser: false, messageId: sent.message_id };
   }
 
   return { contentByCode, publishCatalog };
