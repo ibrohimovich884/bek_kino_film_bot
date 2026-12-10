@@ -290,7 +290,7 @@ bot.action('home:favorites',async ctx=>{
      JOIN contents c ON c.id=f.content_id
      WHERE f.telegram_user_id=$1 AND c.status='active'
      ORDER BY f.created_at DESC LIMIT 50`,[ctx.from.id]);
-  if (!r.rowCount) return ctx.reply('❤️ Sevimlilar ro‘yxatingiz hozircha bo‘sh.',homeKeyboard());
+  if (!r.rowCount) return ctx.editMessageText('❤️ Sevimlilar ro‘yxatingiz hozircha bo‘sh.',Markup.inlineKeyboard([[Markup.button.callback('🏠 Bosh menyu','home')]]));
   const rows=r.rows.map(c=>[Markup.button.callback(`${c.title} · ${c.code}`,`content:${c.id}`)]);
   return ctx.reply('❤️ <b>Mening sevimlilarim</b>',{parse_mode:'HTML',...Markup.inlineKeyboard([...rows,[Markup.button.callback('🏠 Bosh menyu','home')]])});
 });
@@ -302,7 +302,7 @@ bot.action('home:history',async ctx=>{
      JOIN contents c ON c.id=h.content_id
      WHERE h.telegram_user_id=$1 AND c.status='active'
      ORDER BY h.last_viewed_at DESC LIMIT 30`,[ctx.from.id]);
-  if (!r.rowCount) return ctx.reply('🕘 Ko‘rish tarixingiz hozircha bo‘sh.',homeKeyboard());
+  if (!r.rowCount) return ctx.editMessageText('🕘 Ko‘rish tarixingiz hozircha bo‘sh.',Markup.inlineKeyboard([[Markup.button.callback('🏠 Bosh menyu','home')]]));
   const rows=r.rows.map(c=>[Markup.button.callback(`${c.title} · ${c.code} · ${c.view_count}x`,`content:${c.id}`)]);
   return ctx.reply('🕘 <b>Ko‘rish tarixi</b>',{parse_mode:'HTML',...Markup.inlineKeyboard([...rows,[Markup.button.callback('🧹 Tarixni tozalash','history:clear')],[Markup.button.callback('🏠 Bosh menyu','home')]])});
 });
