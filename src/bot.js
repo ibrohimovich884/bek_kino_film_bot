@@ -996,7 +996,7 @@ async function showMissingVersions(ctx,page=0) {
 bot.command('missing',async ctx=>{ if(!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.'); return showMissingVersions(ctx,0); });
 bot.action('admin:missing',async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Avval /admin orqali kiring.',{show_alert:true}); await ctx.answerCbQuery(); return showMissingVersions(ctx,0); });
 bot.action(/^missingpage:(\d+)$/,async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true}); await ctx.answerCbQuery(); return showMissingVersions(ctx,Number(ctx.match[1])); });
-bot.action(/^missingupload:(\d+)$/,async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true}); await ctx.answerCbQuery(); return startUploadForContent(ctx,Number(ctx.match[1])); });
+bot.action(/^missingupload:(\d+)$/,async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true}); await ctx.answerCbQuery(); return startUploadForContent(ctx,Number(ctx.match[1]),'Uzbek'); });
 bot.command('upload',async ctx=>{
   if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
   await pool.query(
@@ -1017,10 +1017,10 @@ bot.action('uploadcancel',async ctx=>{
   await pool.query('DELETE FROM admin_sessions WHERE telegram_user_id=$1',[ctx.from.id]);
   return ctx.reply('Upload bekor qilindi.',homeKeyboard());
 });
-async function startUploadForContent(ctx,id) {
+async function startUploadForContent(ctx,id,language=null) {
   const c=await pool.query("SELECT id,title FROM contents WHERE id=$1 AND status='active'",[id]);
   if (!c.rowCount) return ctx.reply('Kino topilmadi yoki faol emas.');
-  await pool.query("INSERT INTO admin_sessions (telegram_user_id,step,data) VALUES ($1,'upload_unit',$2) ON CONFLICT (telegram_user_id) DO UPDATE SET step='upload_unit',data=EXCLUDED.data,updated_at=NOW()",[ctx.from.id,JSON.stringify({content_id:id,content_title:c.rows[0].title})]);
+  await pool.query("INSERT INTO admin_sessions (telegram_user_id,step,data) VALUES ($1,'upload_unit',$2) ON CONFLICT (telegram_user_id) DO UPDATE SET step='upload_unit',data=EXCLUDED.data,updated_at=NOW()",[ctx.from.id,JSON.stringify({content_id:id,content_title:c.rows[0].title,...(language?{language}:{})})]);
   return showUploadUnits(ctx,id);
 }
 async function showUploadUnits(ctx,contentId) {
@@ -1060,6 +1060,10 @@ bot.action(/^uploadunit:(\d+)$/,async ctx=>{
   const unitId=Number(ctx.match[1]);
   const valid=await pool.query("SELECT id FROM content_units WHERE id=$1 AND content_id=$2",[unitId,s.data.content_id]);
   if (!valid.rowCount) return ctx.reply('Qism/epizod topilmadi.');
+  if (s.data.language) {
+    await pool.query("UPDATE admin_sessions SET step='upload_video',data=data || $2::jsonb,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify({unit_id:unitId})]);
+    return ctx.reply('🇺🇿 Til avtomatik tanlandi: O‘zbekcha. Endi videoni yuboring; sifatini bot aniqlaydi.');
+  }
   await pool.query("UPDATE admin_sessions SET step='upload_language',data=data || $2::jsonb,updated_at=NOW() WHERE telegram_user_id=$1",
     [ctx.from.id,JSON.stringify({unit_id:unitId})]);
   return ctx.reply('Video tilini tanlang:',Markup.inlineKeyboard([
