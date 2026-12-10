@@ -2,7 +2,16 @@ function detectVideoQuality(message, file) {
   const width = Number(message.video?.width || file.width || 0);
   const height = Number(message.video?.height || file.height || 0);
   if (!width || !height) return null;
-  return `${Math.min(width, height)}p`;
+
+  // Use the shorter dimension so portrait and landscape videos are treated consistently.
+  const resolution = Math.min(width, height);
+  const quality = resolution <= 299 ? 240
+    : resolution <= 419 ? 360
+    : resolution <= 599 ? 480
+    : resolution <= 800 ? 720
+    : 1080;
+
+  return `${quality}p`;
 }
 
 function extractVideoMetadata(message, file) {
