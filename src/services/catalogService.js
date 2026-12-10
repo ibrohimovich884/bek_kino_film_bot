@@ -10,7 +10,7 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
     return result.rows[0] || null;
   }
 
-  async function publishCatalog(contentId) {
+  async function publishCatalog(contentId, options = {}) {
     if (!config.catalogChannelId) {
       return { published: false, reason: 'CATALOG_CHANNEL_ID sozlanmagan' };
     }
@@ -34,6 +34,11 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
     const username = config.botUsername || bot.botInfo?.username || '';
     const botUrl = username ? `https://t.me/${username}` : null;
     const oldMessageId = content.public_message_id ? Number(content.public_message_id) : null;
+    if (options.replaceExisting && oldMessageId) {
+      try { await bot.telegram.deleteMessage(config.catalogChannelId, effectiveOldMessageId); }
+      catch (error) { console.warn('Old catalog post could not be deleted:', error.description || error.message); }
+    }
+    const effectiveOldMessageId = options.replaceExisting ? null : oldMessageId;
 
     // Video hali arxivlanmagan: faqat sirli "Tez kunda" e'loni.
     // Kontent nomi, poster va kino kodi kanalga chiqarilmaydi.
@@ -47,8 +52,8 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
       ].join('\n');
       // Teaser har doim poster bilan chiqadi (poster yuklangan bo‘lsa).
       // Eski matnli/rasmli postni almashtirib, yangi formatni yuboramiz.
-      if (oldMessageId) {
-        try { await bot.telegram.deleteMessage(config.catalogChannelId, oldMessageId); } catch (_) {}
+      if (effectiveOldMessageId) {
+        try { await bot.telegram.deleteMessage(config.catalogChannelId, effectiveOldMessageId); } catch (_) {}
       }
       const teaserOptions = {
         caption: teaserText,
@@ -88,17 +93,17 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
       botUrl ? `▶️ <a href="${botUrl}?start=${encodeURIComponent(content.code)}">Tomosha qilish</a>` : null
     ].filter(line => line !== null).join('\n');
 
-    if (oldMessageId) {
+    if (effectiveOldMessageId) {
       try {
         // Posterli postda caption, posterdan foydalanilmagan postda matn yangilanadi.
         if (content.poster_file_id) {
           await bot.telegram.editMessageCaption(
-            config.catalogChannelId, oldMessageId, undefined, caption,
+            config.catalogChannelId, effectiveOldMessageId, undefined, caption,
             { parse_mode: 'HTML' }
           );
         } else {
           await bot.telegram.editMessageText(
-            config.catalogChannelId, oldMessageId, undefined, caption,
+            config.catalogChannelId, effectiveOldMessageId, undefined, caption,
             { parse_mode: 'HTML', disable_web_page_preview: true }
           );
         }
@@ -106,7 +111,7 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
       } catch (error) {
         // Eski post turi yangi formatga mos kelmasa, uni qayta yaratamiz.
         console.warn('Catalog post edit failed; replacing message:', error.description || error.message);
-        try { await bot.telegram.deleteMessage(config.catalogChannelId, oldMessageId); } catch (_) {}
+        try { await bot.telegram.deleteMessage(config.catalogChannelId, effectiveOldMessageId); } catch (_) {}
       }
     }
 
