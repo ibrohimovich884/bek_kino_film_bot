@@ -36,7 +36,7 @@ async function getAddPickerOptions(field) {
     const r=await pool.query("SELECT DISTINCT studio AS value FROM contents WHERE studio IS NOT NULL AND BTRIM(studio)<>'' ORDER BY studio LIMIT 20");
     return [...new Set([...r.rows.map(x=>x.value),...ADD_PICKERS.studio.defaults])].slice(0,25);
   }
-  const r=await pool.query("SELECT DISTINCT BTRIM(v) AS value FROM contents, LATERAL UNNEST(STRING_TO_ARRAY(COALESCE(country,''), ',')) v WHERE BTRIM(v)<>'' ORDER BY value LIMIT 20");
+  const r=await pool.query("SELECT DISTINCT BTRIM(country_value) AS value FROM contents, LATERAL UNNEST(STRING_TO_ARRAY(COALESCE(country,''), ',')) AS country_values(country_value) WHERE BTRIM(country_value)<>'' ORDER BY value LIMIT 20");
   return [...new Set([...r.rows.map(x=>x.value),...ADD_PICKERS.country.defaults])].slice(0,25);
 }
 function addPickerKeyboard(field,options,selected) {
@@ -60,7 +60,10 @@ async function showAddPicker(ctx,field) {
 }
 async function continueAddPicker(ctx,field,d) {
   delete d._pickerOptions;
-  if(field==='country') return showAddPicker(ctx,'categories');
+  if(field==='country') {
+    await pool.query("UPDATE admin_sessions SET step='categories',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
+    return showAddPicker(ctx,'categories');
+  }
   if(field==='categories') {
     await pool.query("UPDATE admin_sessions SET step='age_rating',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
     return ctx.reply('Yosh chegarasini tanlang yoki o‘zingiz yozing:',Markup.inlineKeyboard([['0+','6+','7+'].map(v=>Markup.button.callback(v,'addage:'+encodeURIComponent(v))),['9+','10+','12+'].map(v=>Markup.button.callback(v,'addage:'+encodeURIComponent(v))),['13+','16+','18+'].map(v=>Markup.button.callback(v,'addage:'+encodeURIComponent(v))),[Markup.button.callback('✍️ Qo‘lda yozish','addage:custom')],[Markup.button.callback('⏭ Davom etish','addskip:age_rating')]]));
@@ -68,7 +71,7 @@ async function continueAddPicker(ctx,field,d) {
   await pool.query("UPDATE admin_sessions SET step='code',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
   return ctx.reply('Kontent kodini yuboring (1–8 raqam) yoki RANDOM deb yozing.');
 }
-bot.action(/^addpick:(country|categories|studio):(\\d+)$/,async ctx=>{
+bot.action(/^addpick:(country|categories|studio):(\d+)$/,async ctx=>{
   if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
   const field=ctx.match[1],idx=Number(ctx.match[2]),s=await adminSession(ctx.from.id);
   if(!s||s.step!==field) return ctx.answerCbQuery('Bu tanlov faol emas.',{show_alert:true});
@@ -397,7 +400,7 @@ bot.action('history:clear',async ctx=>{
   await pool.query('DELETE FROM user_watch_history WHERE telegram_user_id=$1',[ctx.from.id]);
   return ctx.editMessageText('🧹 Ko‘rish tarixi tozalandi.');
 });
-bot.action(/^favorite:(\\d+)$/,async ctx=>{
+bot.action(/^favorite:(\d+)$/,async ctx=>{
   await ctx.answerCbQuery();
   if (!(await checkSubscription(ctx))) return;
   const contentId=Number(ctx.match[1]);
@@ -1199,7 +1202,7 @@ bot.on('video',handleUploadVideo);
 bot.on('document',handleUploadVideo);
 
 
-bot.action(/^catalogchoice:(update|replace):(\\d+)$/,async ctx=>{
+bot.action(/^catalogchoice:(update|replace):(\d+)$/,async ctx=>{
   if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
   const mode=ctx.match[1],contentId=Number(ctx.match[2]);
   await ctx.answerCbQuery('Katalog post tayyorlanmoqda...');
