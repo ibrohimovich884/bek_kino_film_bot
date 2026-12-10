@@ -76,7 +76,8 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
       `🎬 <b>${escapeHtml(content.title)}</b>`,
       '',
       content.year ? `📆 <b>Yili:</b> ${content.year}` : null,
-      content.age_rating ? `🔞 <b>Yosh chegarasi:</b> ${escapeHtml(content.age_rating)}` : null,
+      /^\d+\s*\+/.test(String(content.age_rating || '')) && Number(String(content.age_rating).match(/^\d+/)?.[0]) >= 16
+        ? `🔞 <b>Yosh chegarasi:</b> ${escapeHtml(content.age_rating)}` : null,
       content.duration_minutes ? `⏳ <b>Davomiyligi:</b> ${content.duration_minutes} daqiqa` : null,
       content.studio ? `🏢 <b>Studiya:</b> ${escapeHtml(content.studio)}` : null,
       content.categories?.length ? `🎭 <b>Janr:</b> ${content.categories.map(escapeHtml).join(', ')}` : null,
