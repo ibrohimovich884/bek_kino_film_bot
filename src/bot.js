@@ -186,6 +186,8 @@ async function sendHome(ctx) {
 }
 async function showContent(ctx,content,edit=false) {
   if (!content) return ctx.reply('Kontent topilmadi.');
+  const ready=await pool.query("SELECT EXISTS(SELECT 1 FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id WHERE u.content_id=$1 AND m.status='available') AS ready",[content.id]);
+  if (!ready.rows[0]?.ready) return ctx.reply('⏳ Bu kino hali tayyor emas. Video yuklangach katalogda paydo bo‘ladi.');
   const [units, rating, mine, favorite]=await Promise.all([
     pool.query(
       `SELECT u.*,COUNT(v.id) FILTER (WHERE v.status='available')::int AS available_count
@@ -247,9 +249,10 @@ async function search(ctx,value) {
   if (!q) return ctx.reply('Kino kodini yuboring.');
   if (!/^\d{1,8}$/.test(q)) return ctx.reply('🔢 Qidiruv faqat kino kodi orqali ishlaydi. 1–8 xonali kod yuboring.',homeKeyboard());
   const r=await pool.query("SELECT id,title,code FROM contents WHERE code=$1 AND status='active'",[q]);
-  await pool.query('INSERT INTO search_logs (telegram_user_id,content_id,searched_value,found) VALUES ($1,$2,$3,$4)',
-    [ctx.from.id,r.rows[0]?.id || null,q,r.rowCount>0]);
-  if (!r.rowCount) return catalogNotFound(ctx);
+  if (!r.rowCount) { await pool.query('INSERT INTO search_logs (telegram_user_id,content_id,searched_value,found) VALUES ($1,NULL,$2,FALSE)',[ctx.from.id,q]); return catalogNotFound(ctx); }
+  const ready=await pool.query("SELECT EXISTS(SELECT 1 FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id WHERE u.content_id=$1 AND m.status='available') AS ready",[r.rows[0].id]);
+  await pool.query('INSERT INTO search_logs (telegram_user_id,content_id,searched_value,found) VALUES ($1,$2,$3,$4)',[ctx.from.id,r.rows[0].id,q,Boolean(ready.rows[0]?.ready)]);
+  if (!ready.rows[0]?.ready) return ctx.reply('⏳ Bu kino hali tayyor emas. Video yuklangach katalogda paydo bo‘ladi.',homeKeyboard());
   if (r.rowCount>1) return ctx.reply('Natijani tanlang:',Markup.inlineKeyboard(r.rows.map(c=>[
     Markup.button.callback(`${c.title} · ${c.code}`,`content:${c.id}`)
   ])));
@@ -345,7 +348,7 @@ bot.action('admin:commands',async ctx=>{
   if (!isAdmin(ctx)) return ctx.answerCbQuery('Avval /admin orqali kiring.',{show_alert:true});
   await ctx.answerCbQuery();
   return ctx.reply(
-    '🧰 <b>Admin buyruqlari</b>\n/add — kino yoki serial qo‘shish\n/upload — video yuklash\n/addunit — qism/epizod qo‘shish\n/publish KOD — kanal postini yangilash\n/stats — statistika\n/checkchannels — kanallarni tekshirish\n/setadminpassword — parolni almashtirish\n/cancel — joriy jarayonni bekor qilish\n/logout — admin rejimidan chiqish',
+    '🧰 <b>Admin buyruqlari</b>\n/add — kino yoki serial qo‘shish\n/upload — video yuklash\n/missing — o‘zbekcha 720p va pastroq sifati yetishmayotgan kinolar\n/addunit — qism/epizod qo‘shish\n/publish KOD — kanal postini yangilash\n/stats — statistika\n/checkchannels — kanallarni tekshirish\n/setadminpassword — parolni almashtirish\n/cancel — joriy jarayonni bekor qilish\n/logout — admin rejimidan chiqish',
     {parse_mode:'HTML',...adminMenuKeyboard()}
   );
 });
@@ -377,7 +380,7 @@ bot.action('home:favorites',async ctx=>{
   const r=await pool.query(
     `SELECT c.id,c.title,c.code FROM user_favorites f
      JOIN contents c ON c.id=f.content_id
-     WHERE f.telegram_user_id=$1 AND c.status='active'
+     WHERE f.telegram_user_id=$1 AND c.status='active' AND EXISTS (SELECT 1 FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id WHERE u.content_id=c.id AND m.status='available')
      ORDER BY f.created_at DESC LIMIT 50`,[ctx.from.id]);
   if (!r.rowCount) return ctx.editMessageText('❤️ Sevimlilar ro‘yxatingiz hozircha bo‘sh.',Markup.inlineKeyboard([[Markup.button.callback('🏠 Bosh menyu','home')]]));
   const rows=r.rows.map(c=>[Markup.button.callback(`${c.title} · ${c.code}`,`content:${c.id}`)]);
@@ -389,7 +392,7 @@ bot.action('home:history',async ctx=>{
   const r=await pool.query(
     `SELECT c.id,c.title,c.code,h.last_viewed_at,h.view_count FROM user_watch_history h
      JOIN contents c ON c.id=h.content_id
-     WHERE h.telegram_user_id=$1 AND c.status='active'
+     WHERE h.telegram_user_id=$1 AND c.status='active' AND EXISTS (SELECT 1 FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id WHERE u.content_id=c.id AND m.status='available')
      ORDER BY h.last_viewed_at DESC LIMIT 30`,[ctx.from.id]);
   if (!r.rowCount) return ctx.editMessageText('🕘 Ko‘rish tarixingiz hozircha bo‘sh.',Markup.inlineKeyboard([[Markup.button.callback('🏠 Bosh menyu','home')]]));
   const rows=r.rows.map(c=>[Markup.button.callback(`${c.title} · ${c.code} · ${c.view_count}x`,`content:${c.id}`)]);
@@ -421,7 +424,7 @@ bot.command('categories',async ctx=>{
   const r=await pool.query(`SELECT cat.id,cat.name FROM categories cat
     JOIN content_categories cc ON cc.category_id=cat.id
     JOIN contents c ON c.id=cc.content_id
-    WHERE c.status='active'
+    WHERE c.status='active' AND EXISTS (SELECT 1 FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id WHERE u.content_id=c.id AND m.status='available')
     GROUP BY cat.id,cat.name ORDER BY cat.name`);
   if (!r.rowCount) return ctx.reply('Kategoriyalar hali yo‘q.');
   return ctx.reply('📂 Kategoriyani tanlang:',Markup.inlineKeyboard([
@@ -431,7 +434,7 @@ bot.command('categories',async ctx=>{
 });
 bot.command('new',async ctx=>{
   if (!(await checkSubscription(ctx))) return;
-  const r=await pool.query("SELECT id,title,code FROM contents WHERE status='active' ORDER BY created_at DESC LIMIT 10");
+  const r=await pool.query("SELECT c.id,c.title,c.code FROM contents c WHERE c.status='active' AND EXISTS (SELECT 1 FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id WHERE u.content_id=c.id AND m.status='available') ORDER BY c.created_at DESC LIMIT 10");
   if (!r.rowCount) return ctx.reply('Hozircha kontent yo‘q.');
   const movieRows=[];
   for (let i=0;i<r.rows.length;i+=2) {
@@ -448,7 +451,7 @@ bot.action('home:categories',async ctx=>{
   const r=await pool.query(`SELECT cat.id,cat.name FROM categories cat
     JOIN content_categories cc ON cc.category_id=cat.id
     JOIN contents c ON c.id=cc.content_id
-    WHERE c.status='active'
+    WHERE c.status='active' AND EXISTS (SELECT 1 FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id WHERE u.content_id=c.id AND m.status='available')
     GROUP BY cat.id,cat.name ORDER BY cat.name`);
   if (!r.rowCount) return ctx.reply('Kategoriyalar hali yo‘q.',homeKeyboard());
   return ctx.reply('📂 Kategoriyani tanlang:',Markup.inlineKeyboard([
@@ -459,7 +462,7 @@ bot.action('home:categories',async ctx=>{
 bot.action('home:new',async ctx=>{
   await ctx.answerCbQuery();
   if (!(await checkSubscription(ctx))) return;
-  const r=await pool.query("SELECT id,title,code FROM contents WHERE status='active' ORDER BY created_at DESC LIMIT 10");
+  const r=await pool.query("SELECT c.id,c.title,c.code FROM contents c WHERE c.status='active' AND EXISTS (SELECT 1 FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id WHERE u.content_id=c.id AND m.status='available') ORDER BY c.created_at DESC LIMIT 10");
   if (!r.rowCount) return ctx.reply('Hozircha kontent yo‘q.',homeKeyboard());
   const movieRows=[];
   for (let i=0;i<r.rows.length;i+=2) {
@@ -475,7 +478,7 @@ bot.action('home:popular',async ctx=>{
   if (!(await checkSubscription(ctx))) return;
   const r=await pool.query(`SELECT c.id,c.title,c.code,COALESCE(SUM(v.view_count),0)::int AS views
     FROM contents c LEFT JOIN content_views v ON v.content_id=c.id
-    WHERE c.status='active' GROUP BY c.id ORDER BY views DESC,c.created_at DESC LIMIT 10`);
+    WHERE c.status='active' AND EXISTS (SELECT 1 FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id WHERE u.content_id=c.id AND m.status='available') GROUP BY c.id ORDER BY views DESC,c.created_at DESC LIMIT 10`);
   if (!r.rowCount) return ctx.reply('Hozircha mashhur kontent yo‘q.',homeKeyboard());
   const rows=r.rows.map(c=>[Markup.button.callback(`${c.title} · ${c.views} ▶️`,`content:${c.id}`)]);
   return ctx.reply('🔥 Eng ko‘p ko‘rilgan kinolar:',Markup.inlineKeyboard([...rows,[Markup.button.callback('🏠 Bosh menyu','home')]]));
@@ -485,7 +488,7 @@ bot.action('home:top',async ctx=>{
   if (!(await checkSubscription(ctx))) return;
   const r=await pool.query(`SELECT c.id,c.title,c.code,ROUND(AVG(cr.rating)::numeric,1) AS score,COUNT(cr.rating)::int AS votes
     FROM contents c JOIN content_ratings cr ON cr.content_id=c.id
-    WHERE c.status='active' GROUP BY c.id HAVING COUNT(cr.rating)>0
+    WHERE c.status='active' AND EXISTS (SELECT 1 FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id WHERE u.content_id=c.id AND m.status='available') GROUP BY c.id HAVING COUNT(cr.rating)>0
     ORDER BY AVG(cr.rating) DESC,COUNT(cr.rating) DESC LIMIT 10`);
   if (!r.rowCount) return ctx.reply('Hali reyting berilgan kinolar yo‘q.',homeKeyboard());
   const rows=r.rows.map(c=>[Markup.button.callback(`${c.title} · ⭐ ${c.score}/5`,`content:${c.id}`)]);
@@ -505,7 +508,7 @@ bot.action(/^category:(\d+)$/,async ctx=>{
   await ctx.answerCbQuery(); if (!(await checkSubscription(ctx))) return;
   const r=await pool.query(
     `SELECT c.id,c.title,c.code FROM contents c JOIN content_categories cc ON cc.content_id=c.id
-     WHERE cc.category_id=$1 AND c.status='active' ORDER BY c.title LIMIT 30`,[ctx.match[1]]);
+     WHERE cc.category_id=$1 AND c.status='active' AND EXISTS (SELECT 1 FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id WHERE u.content_id=c.id AND m.status='available') ORDER BY c.title LIMIT 30`,[ctx.match[1]]);
   if (!r.rowCount) return ctx.reply('Bu kategoriyada kontent yo‘q.');
   return ctx.reply('Natijalar:',Markup.inlineKeyboard([
     ...r.rows.map(c=>[Markup.button.callback(`${c.title} · ${c.code}`,`content:${c.id}`)]),
@@ -1014,6 +1017,12 @@ bot.action('uploadcancel',async ctx=>{
   await pool.query('DELETE FROM admin_sessions WHERE telegram_user_id=$1',[ctx.from.id]);
   return ctx.reply('Upload bekor qilindi.',homeKeyboard());
 });
+async function startUploadForContent(ctx,id) {
+  const c=await pool.query("SELECT id,title FROM contents WHERE id=$1 AND status='active'",[id]);
+  if (!c.rowCount) return ctx.reply('Kino topilmadi yoki faol emas.');
+  await pool.query("INSERT INTO admin_sessions (telegram_user_id,step,data) VALUES ($1,'upload_unit',$2) ON CONFLICT (telegram_user_id) DO UPDATE SET step='upload_unit',data=EXCLUDED.data,updated_at=NOW()",[ctx.from.id,JSON.stringify({content_id:id,content_title:c.rows[0].title})]);
+  return showUploadUnits(ctx,id);
+}
 async function showUploadUnits(ctx,contentId) {
   const c=await pool.query("SELECT id,title,type FROM contents WHERE id=$1 AND status='active'",[contentId]);
   if (!c.rowCount) return catalogNotFound(ctx);
@@ -1031,11 +1040,7 @@ bot.action(/^uploadcontent:(\d+)$/,async ctx=>{
   if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
   await ctx.answerCbQuery();
   const id=Number(ctx.match[1]);
-  const c=await pool.query("SELECT id,title FROM contents WHERE id=$1 AND status='active'",[id]);
-  if (!c.rowCount) return catalogNotFound(ctx);
-  await pool.query("UPDATE admin_sessions SET step='upload_unit',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",
-    [ctx.from.id,JSON.stringify({content_id:id,content_title:c.rows[0].title})]);
-  return showUploadUnits(ctx,id);
+  return startUploadForContent(ctx,id);
 });
 bot.action(/^uploadaddpart:(\d+)$/,async ctx=>{
   if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
