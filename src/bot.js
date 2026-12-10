@@ -1150,8 +1150,6 @@ async function sendStats(ctx) {
     pool.query("SELECT COUNT(*)::int n,COALESCE(SUM(start_count),0)::int total FROM users WHERE started_at IS NOT NULL"),
     pool.query('SELECT COUNT(DISTINCT telegram_user_id)::int n,COALESCE(SUM(view_count),0)::int total FROM content_views'),
     pool.query("SELECT c.title,c.code,COUNT(DISTINCT v.telegram_user_id)::int AS viewers, COALESCE(SUM(v.view_count),0)::int AS plays FROM contents c JOIN content_views v ON v.content_id=c.id WHERE c.status='active' GROUP BY c.id ORDER BY viewers DESC,plays DESC LIMIT 10"),
-    pool.query('SELECT c.title,c.code,c.type,c.status FROM contents c ORDER BY c.title,c.id'),
-    pool.query('SELECT c.title,c.code,m.language,m.quality,m.status,u.unit_type,u.part_number,u.season_number,u.episode_number FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id JOIN contents c ON c.id=u.content_id ORDER BY c.title,c.id,u.sort_order,m.language,m.quality,m.id'),
     pool.query('SELECT COUNT(*)::int n FROM user_favorites')
   ]);
   const top=q[9].rows.length ? q[9].rows.map((x,i)=>
@@ -1173,27 +1171,8 @@ async function sendStats(ctx) {
     '<b>🔥 TOP 10 ENG KO‘P KO‘RILGAN</b>\n'+top,
     {parse_mode:'HTML'}
   );
-  const sendChunks=async(title,lines)=>{
-    let message=title;
-    for (const line of lines) {
-      if ((message+'\n'+line).length>3800) {
-        await ctx.reply(message,{parse_mode:'HTML'});
-        message=title+' (davomi)\n'+line;
-      } else message+='\n'+line;
-    }
-    if (message!==title) await ctx.reply(message,{parse_mode:'HTML'});
-  };
-  const contentLines=q[10].rows.map((c,i)=>
-    (i+1)+'. '+escapeHtml(c.title)+' · Kod: <code>'+escapeHtml(c.code)+'</code> · '+(c.type==='series'?'Serial':'Film')+' · '+(c.status==='active'?'Faol':'Faol emas')
-  );
-  await sendChunks('📚 <b>JAMI KINO VA SERIAL RO‘YXATI ('+q[10].rows.length+' ta)</b>\nHar bir kino/serial bazadagi alohida yozuv sifatida sanaladi.',contentLines.length?contentLines:['Hozircha ro‘yxat bo‘sh.']);
-  const variantLines=q[11].rows.map((v,i)=>{
-    const part=v.unit_type==='episode' ? ' · S'+(v.season_number||1)+'E'+(v.episode_number||'?') :
-      v.unit_type==='movie_part' ? ' · '+(v.part_number||'?')+'-qism' : '';
-    const status=v.status==='available'?'Yuklangan':v.status==='awaiting_video'?'Video kutilmoqda':v.status;
-    return (i+1)+'. '+escapeHtml(v.title)+' · '+escapeHtml(v.code)+part+' · '+escapeHtml(v.language||'Til ko‘rsatilmagan')+' · '+escapeHtml(v.quality||'Sifat ko‘rsatilmagan')+' · '+escapeHtml(status);
-  });
-  return sendChunks('🎞 <b>YUKLANGAN VIDEO VARIANTLARI ('+q[11].rows.length+' ta)</b>\nHar bir til/sifat varianti alohida qatorda ko‘rsatiladi.',variantLines.length?variantLines:['Hozircha video varianti yo‘q.']);
+  return;
+
 }
 bot.command('stats',sendStats);
 
