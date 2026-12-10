@@ -962,6 +962,38 @@ async function showUploadContents(ctx,page=0) {
   rows.push([Markup.button.callback('❌ Bekor qilish','uploadcancel')]);
   return ctx.reply(`📤 <b>Video qo‘shish</b> · ${page+1}/${pages}\nKerakli film yoki serialni tanlang:`,{parse_mode:'HTML',...Markup.inlineKeyboard(rows)});
 }
+async function showMissingVersions(ctx,page=0) {
+  if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
+  const pageSize=20,offset=Math.max(0,page)*pageSize;
+  const base = `WITH unit_flags AS (
+    SELECT u.id,u.content_id,
+      BOOL_OR(m.status='available' AND LOWER(m.language) IN ('uzbek','o‘zbekcha','uzbekcha') AND LOWER(m.quality)='720p') AS has_720,
+      BOOL_OR(m.status='available' AND LOWER(m.language) IN ('uzbek','o‘zbekcha','uzbekcha') AND LOWER(m.quality) IN ('480p','360p','240p')) AS has_lower
+    FROM content_units u LEFT JOIN media_variants m ON m.content_unit_id=u.id
+    WHERE u.unit_type IN ('movie_main','movie_part') GROUP BY u.id,u.content_id
+  ), movie_flags AS (
+    SELECT c.id,c.title,c.code,BOOL_AND(COALESCE(f.has_720,FALSE)) AS all_720,
+      BOOL_AND(COALESCE(f.has_lower,FALSE)) AS all_lower,COUNT(f.id)::int AS unit_count
+    FROM contents c JOIN unit_flags f ON f.content_id=c.id
+    WHERE c.status='active' AND c.type='movie' GROUP BY c.id
+  )`;
+  const [items,total] = await Promise.all([
+    pool.query(`${base} SELECT id,title,code,all_720,all_lower,CONCAT_WS(' + ',CASE WHEN NOT all_720 THEN 'O‘zbekcha 720p' END,CASE WHEN NOT all_lower THEN 'O‘zbekcha 480/360/240p' END) AS missing FROM movie_flags WHERE unit_count>0 AND (NOT all_720 OR NOT all_lower) ORDER BY title LIMIT $1 OFFSET $2`,[pageSize,offset]),
+    pool.query(`${base} SELECT COUNT(*)::int AS total FROM movie_flags WHERE unit_count>0 AND (NOT all_720 OR NOT all_lower)`)
+  ]);
+  const count=total.rows[0].total,pages=Math.max(1,Math.ceil(count/pageSize));
+  if (!items.rowCount) return ctx.reply('✅ Barcha faol kinolarda o‘zbekcha 720p va kamida bitta pastroq sifat mavjud.',Markup.inlineKeyboard([[Markup.button.callback('📤 Barcha kinolar','admin:upload')],[Markup.button.callback('⬅️ Admin menyusi','admin:commands')]]));
+  const rows=items.rows.map(x=>[Markup.button.callback(`🎬 ${x.title} · ${x.missing}`,`missingupload:${x.id}`)]);
+  const nav=[]; if(page>0) nav.push(Markup.button.callback('⬅️ Oldingi','missingpage:'+(page-1)));
+  if((page+1)*pageSize<count) nav.push(Markup.button.callback('Keyingi ➡️','missingpage:'+(page+1)));
+  if(nav.length) rows.push(nav);
+  rows.push([Markup.button.callback('📤 Barcha kinolar','admin:upload')],[Markup.button.callback('⬅️ Admin menyusi','admin:commands')]);
+  return ctx.reply(`🎯 <b>Yetishmayotgan versiyalar</b> · ${page+1}/${pages}\nJami: ${count} ta kino\n\nHar bir qismda o‘zbekcha 720p va 480p/360p/240p tekshiriladi. Kino nomini bossangiz, shu kino uchun upload boshlanadi.`,{parse_mode:'HTML',...Markup.inlineKeyboard(rows)});
+}
+bot.command('missing',async ctx=>{ if(!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.'); return showMissingVersions(ctx,0); });
+bot.action('admin:missing',async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Avval /admin orqali kiring.',{show_alert:true}); await ctx.answerCbQuery(); return showMissingVersions(ctx,0); });
+bot.action(/^missingpage:(\d+)$/,async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true}); await ctx.answerCbQuery(); return showMissingVersions(ctx,Number(ctx.match[1])); });
+bot.action(/^missingupload:(\d+)$/,async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true}); await ctx.answerCbQuery(); return startUploadForContent(ctx,Number(ctx.match[1])); });
 bot.command('upload',async ctx=>{
   if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
   await pool.query(
