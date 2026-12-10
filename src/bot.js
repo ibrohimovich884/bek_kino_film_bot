@@ -957,9 +957,6 @@ async function completeUpload(ctx,session,messageId,bytes,metadata={}) {
       `📐 O‘lcham: ${escapeHtml(resolution)}`,
       `⏱ Davomiyligi: ${formatDuration(metadata.duration)}`,
       `📦 Hajmi: ${mb === null ? 'Aniqlanmadi' : mb+' MB'}`,
-      metadata.averageBitrateKbps ? `📶 O‘rtacha bitrate (taxminiy): ${(metadata.averageBitrateKbps / 1000).toFixed(2)} Mbps` : null,
-      `🎞 Video kodek: ${metadata.videoCodec ? escapeHtml(metadata.videoCodec) : 'Telegram metadata’sida mavjud emas'}`,
-      `🔊 Audio kodek: ${metadata.audioCodec ? escapeHtml(metadata.audioCodec) : 'Telegram metadata’sida mavjud emas'}`,
       metadata.mimeType ? `🗂 Format: ${escapeHtml(metadata.mimeType)}` : null,
       metadata.fileName ? `📄 Fayl: ${escapeHtml(metadata.fileName)}` : null,
       `🎥 FPS: ${metadata.fps ? metadata.fps : 'Telegram metadata’sida mavjud emas'}`
@@ -970,11 +967,9 @@ async function completeUpload(ctx,session,messageId,bytes,metadata={}) {
     await pool.query(
       `UPDATE media_variants SET source_chat_id=$1,source_message_id=$2,file_size_bytes=$3,file_size_mb=$4,
        video_width=$5,video_height=$6,duration_seconds=$7,mime_type=$8,file_name=$9,fps=$10,
-       average_bitrate_kbps=$11,video_codec=$12,audio_codec=$13,
-       status='available',updated_at=NOW() WHERE id=$14`,
+       status='available',updated_at=NOW() WHERE id=$11`,
       [config.archiveChannelId,copied.message_id,size || null,mb,metadata.width,metadata.height,
-       metadata.duration,metadata.mimeType,metadata.fileName,metadata.fps,
-       metadata.averageBitrateKbps,metadata.videoCodec,metadata.audioCodec,variantId]);
+       metadata.duration,metadata.mimeType,metadata.fileName,metadata.fps,variantId]);
     const movieContent=await pool.query(
       "SELECT c.id,c.type FROM contents c JOIN content_units u ON u.content_id=c.id WHERE u.id=$1",
       [data.unit_id]
@@ -1004,7 +999,7 @@ async function completeUpload(ctx,session,messageId,bytes,metadata={}) {
       console.error('Catalog publish after admin upload failed:',catalogError);
       catalogNote='⚠️ Video arxivlandi, ammo katalog kanalini yangilashda xatolik: '+(catalogError.description || catalogError.message);
     }
-    return ctx.reply(`✅ Video muvaffaqiyatli arxivlandi!\n🗄️ Video ma’lumotlari bazaga muvaffaqiyatli yozildi.\n🎬 Kino: ${item.title} · ${item.code}\n🆔 Video kodi: ${item.upload_code}\n📐 O‘lcham: ${resolution}\n⏱ Davomiyligi: ${formatDuration(metadata.duration)}\n📦 Hajmi: ${mb === null ? 'Aniqlanmadi' : mb+' MB'}\n📶 O‘rtacha bitrate (taxminiy): ${metadata.averageBitrateKbps ? (metadata.averageBitrateKbps / 1000).toFixed(2)+' Mbps' : 'Aniqlanmadi'}\n🎞 Video kodek: ${metadata.videoCodec || 'Aniqlanmadi'}\n🔊 Audio kodek: ${metadata.audioCodec || 'Aniqlanmadi'}\n🌐 Til: ${data.language}\n🎞 Sifat: ${data.quality}\n🎥 FPS: ${metadata.fps || 'Aniqlanmaydi'}\n${catalogNote}`);
+    return ctx.reply(`✅ Video muvaffaqiyatli arxivlandi!\n🗄️ Video ma’lumotlari bazaga muvaffaqiyatli yozildi.\n🎬 Kino: ${item.title} · ${item.code}\n🆔 Video kodi: ${item.upload_code}\n📐 O‘lcham: ${resolution}\n⏱ Davomiyligi: ${formatDuration(metadata.duration)}\n📦 Hajmi: ${mb === null ? 'Aniqlanmadi' : mb+' MB'}\n🌐 Til: ${data.language}\n🎞 Sifat: ${data.quality}\n🎥 FPS: ${metadata.fps || 'Aniqlanmaydi'}\n${catalogNote}`);
   } catch(e) {
     console.error('Admin video upload failed:',e);
     await pool.query("UPDATE media_variants SET status='error',updated_at=NOW() WHERE id=$1",[variantId]);
