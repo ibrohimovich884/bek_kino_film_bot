@@ -35,7 +35,7 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
     const botUrl = username ? `https://t.me/${username}` : null;
     const oldMessageId = content.public_message_id ? Number(content.public_message_id) : null;
     if (options.replaceExisting && oldMessageId) {
-      try { await bot.telegram.deleteMessage(config.catalogChannelId, effectiveOldMessageId); }
+      try { await bot.telegram.deleteMessage(config.catalogChannelId, oldMessageId); }
       catch (error) { console.warn('Old catalog post could not be deleted:', error.description || error.message); }
     }
     const effectiveOldMessageId = options.replaceExisting ? null : oldMessageId;
