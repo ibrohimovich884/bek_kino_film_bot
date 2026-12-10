@@ -1165,7 +1165,7 @@ async function sendStats(ctx) {
     '📂 Qismlar/epizodlar: '+q[3].rows[0].n+'\n\n'+
     '🎞 <b>Yuklangan video variantlari:</b> '+q[4].rows[0].n+'\n'+
     '⏳ Video kutilayotgan variantlar: '+q[5].rows[0].n+'\n'+
-    '❤️ Sevimlilarga qo‘shilganlar: '+q[12].rows[0].n+'\n\n'+
+    '❤️ Sevimlilarga qo‘shilganlar: '+q[10].rows[0].n+'\n\n'+
     '👥 Video olgan noyob foydalanuvchilar: '+q[8].rows[0].n+'\n'+
     '▶️ Jami video yuborishlar: '+q[8].rows[0].total+'\n\n'+
     '<b>🔥 TOP 10 ENG KO‘P KO‘RILGAN</b>\n'+top,
