@@ -1082,6 +1082,15 @@ async function completeUpload(ctx,session,messageId,bytes,metadata={}) {
        JOIN contents c ON c.id=u.content_id WHERE m.id=$1`,[variantId]);
     if (!info.rowCount) throw new Error('Video varianti uchun kino ma’lumoti topilmadi.');
     const item=info.rows[0];
+    const catalogState=await pool.query(
+      `SELECT c.id,c.public_message_id,
+         (SELECT COUNT(*)::int FROM media_variants other
+          JOIN content_units ou ON ou.id=other.content_unit_id
+          WHERE ou.content_id=c.id AND other.status='available' AND other.id<>$2) AS other_available
+       FROM contents c JOIN content_units u ON u.content_id=c.id WHERE u.id=$1 LIMIT 1`,
+      [data.unit_id,variantId]
+    );
+    const hadTeaser=Boolean(catalogState.rows[0]?.public_message_id) && Number(catalogState.rows[0]?.other_available||0)===0;
     const unitLabel=item.unit_type==='episode'
       ? `Fasl ${item.season_number} · Epizod ${item.episode_number}${item.unit_title ? ' — '+item.unit_title : ''}`
       : item.unit_type==='movie_part' ? `${item.part_number}-qism${item.unit_title ? ' — '+item.unit_title : ''}`
@@ -1134,6 +1143,18 @@ async function completeUpload(ctx,session,messageId,bytes,metadata={}) {
     }
     await pool.query('DELETE FROM admin_sessions WHERE telegram_user_id=$1',[ctx.from.id]);
     let catalogNote='Katalog kanali yangilandi.';
+    if (hadTeaser) {
+      const contentId=catalogState.rows[0].id;
+      return ctx.reply(`✅ Video muvaffaqiyatli arxivlandi!
+🗄️ Video ma’lumotlari bazaga yozildi.
+🎬 Kino: ${item.title} · ${item.code}
+
+📢 Katalogdagi “TEZ KUNDA” postini nima qilamiz?`,
+        Markup.inlineKeyboard([
+          [Markup.button.callback('✏️ Eski postni yangilash','catalogchoice:update:'+contentId)],
+          [Markup.button.callback('🔄 Eski postni o‘chirib, yangidan joylash','catalogchoice:replace:'+contentId)]
+        ]));
+    }
     try {
       const content=await pool.query('SELECT content_id FROM content_units WHERE id=$1',[data.unit_id]);
       if (content.rowCount) await publishCatalog(content.rows[0].content_id);
@@ -1177,6 +1198,22 @@ async function handleUploadVideo(ctx) {
 bot.on('video',handleUploadVideo);
 bot.on('document',handleUploadVideo);
 
+
+bot.action(/^catalogchoice:(update|replace):(\\d+)$/,async ctx=>{
+  if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
+  const mode=ctx.match[1],contentId=Number(ctx.match[2]);
+  await ctx.answerCbQuery('Katalog post tayyorlanmoqda...');
+  try {
+    const result=await publishCatalog(contentId,{replaceExisting:mode==='replace'});
+    if(!result.published) return ctx.editMessageText('⚠️ Katalog post qilinmadi: '+result.reason);
+    return ctx.editMessageText(mode==='replace'
+      ? '✅ Eski “TEZ KUNDA” posti o‘chirildi va kino yangidan joylandi.'
+      : '✅ Katalogdagi mavjud post kino ma’lumotlari bilan yangilandi.');
+  } catch(error) {
+    console.error('Catalog choice action failed:',error);
+    return ctx.editMessageText('❌ Katalog postini yangilashda xatolik: '+(error.description||error.message));
+  }
+});
 bot.command('publish',async ctx=>{
   if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
   const code=(ctx.message.text.split(/\s+/)[1] || '').trim();
