@@ -22,6 +22,92 @@ const pendingAdminAuth = new Set();
 const pendingPasswordChange = new Set();
 const loginFailures = new Map();
 const isAdmin = ctx => ctx.chat?.type === 'private' && adminUsers.has(ctx.from?.id);
+const ADD_PICKERS = {
+  country: { title: '🌍 Davlat(lar)ni tanlang', defaults: ['AQSH','Buyuk Britaniya','Rossiya','Janubiy Koreya','Yaponiya','Turkiya','Hindiston','Xitoy','O‘zbekiston'] },
+  categories: { title: '🎭 Janrlarni tanlang', defaults: ['Jangari','Komediya','Drama','Fantastika','Sarguzasht','Triller','Qo‘rqinchli','Melodrama','Detektiv','Kriminal','Oilaviy','Tarixiy','Animatsiya','Romantik'] },
+  studio: { title: '🎬 Kinostudiyani tanlang', defaults: ['Warner Bros.','Universal Pictures','Walt Disney Pictures','Paramount Pictures','Sony Pictures','20th Century Studios','Marvel Studios','Netflix'] }
+};
+async function getAddPickerOptions(field) {
+  if(field==='categories') {
+    const r=await pool.query('SELECT name FROM categories ORDER BY name LIMIT 30');
+    return [...new Set([...r.rows.map(x=>x.name),...ADD_PICKERS.categories.defaults])].slice(0,30);
+  }
+  if(field==='studio') {
+    const r=await pool.query("SELECT DISTINCT studio AS value FROM contents WHERE studio IS NOT NULL AND BTRIM(studio)<>'' ORDER BY studio LIMIT 20");
+    return [...new Set([...r.rows.map(x=>x.value),...ADD_PICKERS.studio.defaults])].slice(0,25);
+  }
+  const r=await pool.query("SELECT DISTINCT BTRIM(v) AS value FROM contents, LATERAL UNNEST(STRING_TO_ARRAY(COALESCE(country,''), ',')) v WHERE BTRIM(v)<>'' ORDER BY value LIMIT 20");
+  return [...new Set([...r.rows.map(x=>x.value),...ADD_PICKERS.country.defaults])].slice(0,25);
+}
+function addPickerKeyboard(field,options,selected) {
+  const rows=[];
+  for(let i=0;i<options.length;i+=2) rows.push(options.slice(i,i+2).map((name,j)=>{
+    const index=i+j; return Markup.button.callback((selected.includes(name)?'✅ ':'▫️ ')+name,'addpick:'+field+':'+index);
+  }));
+  rows.push([Markup.button.callback('✍️ Qo‘lda kiritish','addpickmanual:'+field)]);
+  rows.push([Markup.button.callback('⏭ O‘tkazib yuborish','addpickskip:'+field)]);
+  rows.push([Markup.button.callback('✅ Tanlovni tasdiqlash','addpickdone:'+field)]);
+  return Markup.inlineKeyboard(rows);
+}
+async function showAddPicker(ctx,field) {
+  const s=await adminSession(ctx.from.id); if(!s) return ctx.reply('Admin jarayoni topilmadi.');
+  const options=await getAddPickerOptions(field);
+  const key=field==='country'?'countries':field==='categories'?'categories':'studios';
+  const selected=s.data[key]||[];
+  const d={...s.data,_pickerOptions:options};
+  await pool.query('UPDATE admin_sessions SET step=$2,data=$3,updated_at=NOW() WHERE telegram_user_id=$1',[ctx.from.id,field,JSON.stringify(d)]);
+  return ctx.reply(ADD_PICKERS[field].title+'\nBir nechta variantni tanlang:',addPickerKeyboard(field,options,selected));
+}
+async function continueAddPicker(ctx,field,d) {
+  delete d._pickerOptions;
+  if(field==='country') return showAddPicker(ctx,'categories');
+  if(field==='categories') {
+    await pool.query("UPDATE admin_sessions SET step='age_rating',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
+    return ctx.reply('Yosh chegarasini tanlang yoki o‘zingiz yozing:',Markup.inlineKeyboard([['0+','6+','7+'].map(v=>Markup.button.callback(v,'addage:'+encodeURIComponent(v))),['9+','10+','12+'].map(v=>Markup.button.callback(v,'addage:'+encodeURIComponent(v))),['13+','16+','18+'].map(v=>Markup.button.callback(v,'addage:'+encodeURIComponent(v))),[Markup.button.callback('✍️ Qo‘lda yozish','addage:custom')],[Markup.button.callback('⏭ Davom etish','addskip:age_rating')]]));
+  }
+  await pool.query("UPDATE admin_sessions SET step='code',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
+  return ctx.reply('Kontent kodini yuboring (1–8 raqam) yoki RANDOM deb yozing.');
+}
+bot.action(/^addpick:(country|categories|studio):(\\d+)$/,async ctx=>{
+  if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
+  const field=ctx.match[1],idx=Number(ctx.match[2]),s=await adminSession(ctx.from.id);
+  if(!s||s.step!==field) return ctx.answerCbQuery('Bu tanlov faol emas.',{show_alert:true});
+  const options=s.data._pickerOptions||[],name=options[idx]; if(!name) return ctx.answerCbQuery('Variant topilmadi.');
+  const key=field==='country'?'countries':field==='categories'?'categories':'studios';
+  const set=new Set(s.data[key]||[]); set.has(name)?set.delete(name):set.add(name);
+  const arr=[...set],d={...s.data,[key]:arr};
+  if(field==='country') d.country=arr.join(', ')||null;
+  if(field==='studio') d.studio=arr.join(', ')||null;
+  await pool.query('UPDATE admin_sessions SET data=$2,updated_at=NOW() WHERE telegram_user_id=$1',[ctx.from.id,JSON.stringify(d)]);
+  await ctx.answerCbQuery(set.has(name)?'Tanlandi':'Bekor qilindi');
+  return ctx.editMessageText(ADD_PICKERS[field].title+'\nBir nechta variantni tanlang:',addPickerKeyboard(field,options,arr));
+});
+bot.action(/^addpickdone:(country|categories|studio)$/,async ctx=>{
+  if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
+  const field=ctx.match[1],s=await adminSession(ctx.from.id);
+  if(!s||s.step!==field) return ctx.answerCbQuery('Bu bosqich faol emas.',{show_alert:true});
+  await ctx.answerCbQuery('Saqlandi'); return continueAddPicker(ctx,field,{...s.data});
+});
+bot.action(/^addpickskip:(country|categories|studio)$/,async ctx=>{
+  if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
+  const field=ctx.match[1],s=await adminSession(ctx.from.id);
+  if(!s||s.step!==field) return ctx.answerCbQuery('Bu bosqich faol emas.',{show_alert:true});
+  await ctx.answerCbQuery('O‘tkazib yuborildi');
+  const d={...s.data};
+  if(field==='country'){d.country=null;d.countries=[];}
+  if(field==='categories')d.categories=[];
+  if(field==='studio'){d.studio=null;d.studios=[];}
+  return continueAddPicker(ctx,field,d);
+});
+bot.action(/^addpickmanual:(country|categories|studio)$/,async ctx=>{
+  if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
+  const field=ctx.match[1],s=await adminSession(ctx.from.id);
+  if(!s||s.step!==field) return ctx.answerCbQuery('Bu bosqich faol emas.',{show_alert:true});
+  await ctx.answerCbQuery();
+  await pool.query("UPDATE admin_sessions SET step=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,field+'_manual']);
+  return ctx.reply(field==='country'?'Davlatlarni vergul bilan yuboring:':field==='categories'?'Janrlarni vergul bilan yuboring:':'Studiyalarni vergul bilan yuboring:');
+});
+
 
 function hashAdminPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -566,6 +652,7 @@ bot.action(/^addskip:(poster|year|country|categories|age_rating|studio)$/,async 
   const session=await adminSession(ctx.from.id);
   if (!session || session.step!==expected) return ctx.reply('Bu bosqich allaqachon yakunlangan.');
   await pool.query("UPDATE admin_sessions SET step=$2,data=CASE WHEN $3='categories' THEN data || '{\"categories\":[]}'::jsonb ELSE data END,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,next,ctx.match[1]]);
+  if (['country','categories','studio'].includes(next)) return showAddPicker(ctx,next);
   return ctx.reply(prompt,keyboard || undefined);
 });
 bot.action(/^addage:(.+)$/,async ctx=>{
@@ -580,7 +667,7 @@ bot.action(/^addage:(.+)$/,async ctx=>{
   await ctx.answerCbQuery('Tanlandi: '+choice);
   await pool.query("UPDATE admin_sessions SET step='studio',data=data || $2::jsonb,updated_at=NOW() WHERE telegram_user_id=$1",
     [ctx.from.id,JSON.stringify({age_rating:choice})]);
-  return ctx.reply('Qaysi studiya mahsuloti? Masalan: Warner Bros. yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:studio')]]));
+  return showAddPicker(ctx,'studio');
 });
 bot.on('photo',async(ctx,next)=>{
   if (!isAdmin(ctx)) return next();
@@ -643,32 +730,25 @@ bot.on('text',async(ctx,next)=>{
         if (!/^\d{4}$/.test(value)) return ctx.reply('Yilni 4 xonali raqamda yuboring.');
         d.year=Number(value);
         await pool.query("UPDATE admin_sessions SET step='country',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
-        return ctx.reply('🌍 Kino qaysi davlat(lar)da ishlangan? Davlat nomini yuboring. Bir nechta bo‘lsa vergul bilan ajrating (masalan: AQSH, Buyuk Britaniya) yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:country')]]));
+        return showAddPicker(ctx,'country');
       }
-      if (s.step==='country') {
-        const countries=[...new Set(value.split(',').map(x=>x.trim()).filter(Boolean))];
-        if (countries.some(x=>x.length>60) || countries.join(', ').length>180) return ctx.reply('Davlat nomlari juda uzun. Har biri 60 belgigacha, jami 180 belgigacha bo‘lsin.');
-        d.country=countries.join(', ') || null;
-        await pool.query("UPDATE admin_sessions SET step='categories',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
-        return ctx.reply('Kategoriyalarni vergul bilan yuboring (masalan: Jangari, Drama) yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:categories')]]));
+      if (s.step==='country_manual' || s.step==='categories_manual' || s.step==='studio_manual') {
+        const field=s.step.replace('_manual','');
+        const values=[...new Set(value.split(',').map(x=>x.trim()).filter(Boolean))];
+        if(values.some(x=>x.length>150)) return ctx.reply('Har bir qiymat 150 belgidan oshmasin.');
+        if(field==='country'){d.countries=values;d.country=values.join(', ')||null;}
+        if(field==='categories')d.categories=values;
+        if(field==='studio'){d.studios=values;d.studio=values.join(', ')||null;}
+        return continueAddPicker(ctx,field,d);
       }
-      if (s.step==='categories') {
-        d.categories=value.split(',').map(x=>x.trim()).filter(Boolean);
-        await pool.query("UPDATE admin_sessions SET step='age_rating',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
-        return ctx.reply('Yosh chegarasini tanlang yoki o‘zingiz yozing:',Markup.inlineKeyboard([['0+','6+','7+'].map(v=>Markup.button.callback(v,'addage:'+encodeURIComponent(v))),['9+','10+','12+'].map(v=>Markup.button.callback(v,'addage:'+encodeURIComponent(v))),['13+','16+','18+'].map(v=>Markup.button.callback(v,'addage:'+encodeURIComponent(v))),[Markup.button.callback('✍️ Qo‘lda yozish','addage:custom')],[Markup.button.callback('⏭ Davom etish','addskip:age_rating')]]));
-      }
+      if (['country','categories','studio'].includes(s.step)) return ctx.reply('Variantlarni tugmalar orqali tanlang yoki ✍️ Qo‘lda kiritish tugmasini bosing.');
       if (s.step==='age_rating') {
         if (!value || value.length>10) return ctx.reply('Yosh chegarasi 1–10 belgidan oshmasin. Masalan: 14+, PG-13 yoki 18+.');
         d.age_rating=value;
         await pool.query("UPDATE admin_sessions SET step='studio',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
-        return ctx.reply('Qaysi studiya mahsuloti? Masalan: Warner Bros. yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:studio')]]));
+        return showAddPicker(ctx,'studio');
       }
-      if (s.step==='studio') {
-        if (value.length>150) return ctx.reply('Studiya nomi 150 belgidan oshmasin.');
-        d.studio=value || null;
-        await pool.query("UPDATE admin_sessions SET step='code',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
-        return ctx.reply('Kontent kodini yuboring (1–8 raqam) yoki RANDOM deb yozing.');
-      }
+      if (s.step==='studio') return ctx.reply('Studiyani tugmalar orqali tanlang yoki ✍️ Qo‘lda kiritish tugmasini bosing.');
       if (s.step==='code') {
         if (value.toUpperCase()!=='RANDOM' && !/^\d{1,8}$/.test(value)) return ctx.reply('Kod 1–8 ta raqamdan iborat bo‘lsin.');
         let code=value;
