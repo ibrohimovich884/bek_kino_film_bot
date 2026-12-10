@@ -97,13 +97,14 @@ async function sendHome(ctx) {
 }
 async function showContent(ctx,content,edit=false) {
   if (!content) return ctx.reply('Kontent topilmadi.');
-  const [units, rating, mine]=await Promise.all([
+  const [units, rating, mine, favorite]=await Promise.all([
     pool.query(
       `SELECT u.*,COUNT(v.id) FILTER (WHERE v.status='available')::int AS available_count
        FROM content_units u LEFT JOIN media_variants v ON v.content_unit_id=u.id
        WHERE u.content_id=$1 GROUP BY u.id ORDER BY u.sort_order,u.id`,[content.id]),
     pool.query('SELECT ROUND(AVG(rating)::numeric,1) AS average,COUNT(*)::int AS count FROM content_ratings WHERE content_id=$1',[content.id]),
-    pool.query('SELECT rating FROM content_ratings WHERE content_id=$1 AND telegram_user_id=$2',[content.id,ctx.from.id])
+    pool.query('SELECT rating FROM content_ratings WHERE content_id=$1 AND telegram_user_id=$2',[content.id,ctx.from.id]),
+    pool.query('SELECT 1 FROM user_favorites WHERE content_id=$1 AND telegram_user_id=$2',[content.id,ctx.from.id])
   ]);
   const avg=rating.rows[0].average;
   const count=rating.rows[0].count;
@@ -134,6 +135,7 @@ async function showContent(ctx,content,edit=false) {
   const keyboard=Markup.inlineKeyboard([
     ...(buttons.length ? buttons : [[Markup.button.callback('Video hali qo‘shilmagan','noop')]]),
     ...ratingRows,
+    [Markup.button.callback(favorite.rowCount ? '💔 Sevimlilardan olib tashlash' : '❤️ Sevimlilarga qo‘shish',`favorite:${content.id}`)],
     [Markup.button.callback('🏠 Bosh menyu','home')]
   ]);
   const options={parse_mode:'HTML',...keyboard};
@@ -279,6 +281,47 @@ bot.action('home',async ctx=>{
 bot.action('home:search',async ctx=>{
   await ctx.answerCbQuery();
   return ctx.reply('🔢 Kino kodini yuboring (1–8 raqam).',homeKeyboard());
+});
+bot.action('home:favorites',async ctx=>{
+  await ctx.answerCbQuery();
+  if (!(await checkSubscription(ctx))) return;
+  const r=await pool.query(
+    `SELECT c.id,c.title,c.code FROM user_favorites f
+     JOIN contents c ON c.id=f.content_id
+     WHERE f.telegram_user_id=$1 AND c.status='active'
+     ORDER BY f.created_at DESC LIMIT 50`,[ctx.from.id]);
+  if (!r.rowCount) return ctx.reply('❤️ Sevimlilar ro‘yxatingiz hozircha bo‘sh.',homeKeyboard());
+  const rows=r.rows.map(c=>[Markup.button.callback(`${c.title} · ${c.code}`,`content:${c.id}`)]);
+  return ctx.reply('❤️ <b>Mening sevimlilarim</b>',{parse_mode:'HTML',...Markup.inlineKeyboard([...rows,[Markup.button.callback('🏠 Bosh menyu','home')]])});
+});
+bot.action('home:history',async ctx=>{
+  await ctx.answerCbQuery();
+  if (!(await checkSubscription(ctx))) return;
+  const r=await pool.query(
+    `SELECT c.id,c.title,c.code,h.last_viewed_at,h.view_count FROM user_watch_history h
+     JOIN contents c ON c.id=h.content_id
+     WHERE h.telegram_user_id=$1 AND c.status='active'
+     ORDER BY h.last_viewed_at DESC LIMIT 30`,[ctx.from.id]);
+  if (!r.rowCount) return ctx.reply('🕘 Ko‘rish tarixingiz hozircha bo‘sh.',homeKeyboard());
+  const rows=r.rows.map(c=>[Markup.button.callback(`${c.title} · ${c.code} · ${c.view_count}x`,`content:${c.id}`)]);
+  return ctx.reply('🕘 <b>Ko‘rish tarixi</b>',{parse_mode:'HTML',...Markup.inlineKeyboard([...rows,[Markup.button.callback('🧹 Tarixni tozalash','history:clear')],[Markup.button.callback('🏠 Bosh menyu','home')]])});
+});
+bot.action('history:clear',async ctx=>{
+  await ctx.answerCbQuery();
+  await pool.query('DELETE FROM user_watch_history WHERE telegram_user_id=$1',[ctx.from.id]);
+  return ctx.editMessageText('🧹 Ko‘rish tarixi tozalandi.');
+});
+bot.action(/^favorite:(\\d+)$/,async ctx=>{
+  await ctx.answerCbQuery();
+  if (!(await checkSubscription(ctx))) return;
+  const contentId=Number(ctx.match[1]);
+  const exists=await pool.query('SELECT 1 FROM user_favorites WHERE telegram_user_id=$1 AND content_id=$2',[ctx.from.id,contentId]);
+  if (exists.rowCount) {
+    await pool.query('DELETE FROM user_favorites WHERE telegram_user_id=$1 AND content_id=$2',[ctx.from.id,contentId]);
+    return ctx.answerCbQuery('Sevimlilardan olib tashlandi.');
+  }
+  await pool.query('INSERT INTO user_favorites (telegram_user_id,content_id) VALUES ($1,$2) ON CONFLICT DO NOTHING',[ctx.from.id,contentId]);
+  return ctx.answerCbQuery('❤️ Sevimlilarga qo‘shildi.');
 });
 bot.action('home:help',async ctx=>{
   await ctx.answerCbQuery();
@@ -433,6 +476,17 @@ async function sendVariant(ctx,variantId) {
     await ctx.telegram.copyMessage(ctx.chat.id,Number(item.source_chat_id),Number(item.source_message_id),{
       caption,parse_mode:'HTML',protect_content:true
     });
+    await pool.query(
+      `INSERT INTO user_watch_history (telegram_user_id,content_id,view_count,last_viewed_at)
+       VALUES ($1,$2,1,NOW())
+       ON CONFLICT (telegram_user_id,content_id) DO UPDATE SET
+       view_count=user_watch_history.view_count+1,last_viewed_at=NOW()`,
+      [ctx.from.id,item.content_id]
+    );
+    await pool.query(
+      'INSERT INTO content_view_events (content_id,telegram_user_id) VALUES ($1,$2)',
+      [item.content_id,ctx.from.id]
+    );
     await pool.query(
       `INSERT INTO content_views (content_id,telegram_user_id,view_count,last_viewed_at)
        VALUES ($1,$2,1,NOW())
