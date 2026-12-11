@@ -645,9 +645,9 @@ bot.action(/^addtype:(movie|series)$/,async ctx=>{
 });
 bot.action(/^addskip:(poster|year|country|categories|age_rating|studio)$/,async ctx=>{
   if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
+  if (ctx.match[1]==='poster') return ctx.answerCbQuery('Poster majburiy. Avval poster rasmini yuboring.',{show_alert:true});
   await ctx.answerCbQuery();
   const transitions={
-    poster:['poster','year','Chiqarilgan yilini yuboring (masalan 2024) yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:year')]])],
     year:['year','country','Kino qaysi davlat(lar)da ishlangan? Davlat nomini yuboring. Bir nechta bo‘lsa vergul bilan ajrating (masalan: AQSH, Buyuk Britaniya) yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:country')]])],
     country:['country','categories','Kategoriyalarni vergul bilan yuboring (masalan: Jangari, Drama) yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:categories')]])],
     categories:['categories','age_rating','Yosh chegarasini tanlang yoki o‘zingiz yozing:',Markup.inlineKeyboard([['0+','6+','7+'].map(v=>Markup.button.callback(v,'addage:'+encodeURIComponent(v))),['9+','10+','12+'].map(v=>Markup.button.callback(v,'addage:'+encodeURIComponent(v))),['13+','16+','18+'].map(v=>Markup.button.callback(v,'addage:'+encodeURIComponent(v))),[Markup.button.callback('✍️ Qo‘lda yozish','addage:custom')],[Markup.button.callback('⏭ Davom etish','addskip:age_rating')]])],
@@ -730,7 +730,7 @@ bot.on('text',async(ctx,next)=>{
       if (s.step==='title') {
         d.title=value;
         await pool.query("UPDATE admin_sessions SET step='poster',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
-        return ctx.reply('Poster rasmini yuboring yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:poster')]]));
+        return ctx.reply('🖼 Poster rasmini yuboring. Bu majburiy.');
       }
       if (s.step==='year') {
         if (!/^\d{4}$/.test(value)) return ctx.reply('Yilni 4 xonali raqamda yuboring.');
@@ -819,7 +819,7 @@ bot.command('confirm',async ctx=>{
     const id=await uniqueContentId(client);
     await client.query(
       'INSERT INTO contents (id,code,type,title,poster_file_id,year,country,age_rating,duration_minutes,studio) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
-      [id,d.code,d.type,d.title,d.poster_file_id || null,d.year,d.country || null,d.age_rating || null,d.duration_minutes || null,d.studio || null]
+      [id,d.code,d.type,d.title,d.poster_file_id,d.year,d.country || null,d.age_rating || null,d.duration_minutes || null,d.studio || null]
     );
     for (const name of (d.categories || [])) {
       const cat=await client.query(
