@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS contents (
   type TEXT NOT NULL CHECK (type IN ('movie', 'series')),
   title TEXT NOT NULL,
   original_title TEXT,
-  poster_file_id TEXT NOT NULL,
+  poster_file_id TEXT,
   year SMALLINT,
   country TEXT,
   description TEXT,
