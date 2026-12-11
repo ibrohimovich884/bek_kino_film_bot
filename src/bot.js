@@ -819,7 +819,7 @@ bot.command('confirm',async ctx=>{
     const id=await uniqueContentId(client);
     await client.query(
       'INSERT INTO contents (id,code,type,title,poster_file_id,year,country,age_rating,duration_minutes,studio) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
-      [id,d.code,d.type,d.title,d.poster_file_id,d.year,d.country || null,d.age_rating || null,d.duration_minutes || null,d.studio || null]
+      [id,d.code,d.type,d.title,d.poster_file_id || null,d.year,d.country || null,d.age_rating || null,d.duration_minutes || null,d.studio || null]
     );
     for (const name of (d.categories || [])) {
       const cat=await client.query(
