@@ -740,7 +740,7 @@ bot.on('text',async(ctx,next)=>{
         return ctx.reply('🔎 Qo‘shimcha qidiruv nomlarini vergul bilan yuboring (masalan: Один дома, Uyda yolg‘iz 1) yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:aliases')]]));
       }
       if (s.step==='aliases') {
-        const aliases=[...new Set(value.split(/[\\n,;]/).map(x=>x.trim()).filter(Boolean))];
+        const aliases=[...new Set(value.split(/[,;]/).map(x=>x.trim()).filter(Boolean))];
         if (aliases.some(x=>x.length>250)) return ctx.reply('Har bir muqobil nom 250 belgidan oshmasin.');
         d.aliases=aliases;
         await pool.query("UPDATE admin_sessions SET step='poster',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
