@@ -1084,7 +1084,8 @@ async function continueMissingCompletion(ctx,contentId) {
     console.error('Catalog publish after missing metadata completion failed:',error);
     note='\n⚠️ Ma’lumotlar saqlandi, lekin katalog kanaliga yuborishda xatolik: '+(error.description||error.message);
   }
-  return ctx.reply(`✅ “${c.title}” tayyor. Poster va mavjud ma’lumotlar saqlandi.${note}\n📤 Endi /upload bo‘limida kino ro‘yxatda ko‘rinadi.`);
+  const uploadHint=c.type==='series' ? `📺 Endi birinchi epizodni yarating: /addunit ${(await pool.query('SELECT code FROM contents WHERE id=$1',[contentId])).rows[0].code} episode 1 1. So‘ng /upload orqali video yuklang.` : '📤 Endi /upload bo‘limida kino ro‘yxatda ko‘rinadi.';
+  return ctx.reply(`✅ “${c.title}” tayyor. Poster va mavjud ma’lumotlar saqlandi.${note}\n${uploadHint}`);
 }
 async function showMissingVersions(ctx,category=null,page=0) {
   if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
