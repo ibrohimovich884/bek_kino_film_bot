@@ -249,7 +249,7 @@ async function search(ctx,value) {
   if (q.length>100) return ctx.reply('Qidiruv matni 100 belgidan oshmasin.');
 
   let results;
-  if (/^\\d{1,8}$/.test(q)) {
+  if (/^\d{1,8}$/.test(q)) {
     const r=await pool.query(
       "SELECT id,title,code FROM contents WHERE code=$1 AND status='active'",
       [q]
