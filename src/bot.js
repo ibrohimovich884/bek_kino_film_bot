@@ -1183,7 +1183,7 @@ bot.action('missingcomplete:skip',async ctx=>{
   await ctx.answerCbQuery('O‘tkazib yuborildi');
   return continueMissingCompletion(ctx,Number(s.data.content_id));
 });
-bot.action(/^missingupload:(Uzbek|English|Russian):(\\d+)$/,async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true}); await ctx.answerCbQuery(); return startUploadForContent(ctx,Number(ctx.match[2]),ctx.match[1]); });
+bot.action(/^missingupload:(Uzbek|English|Russian):(\d+)$/,async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true}); await ctx.answerCbQuery(); return startUploadForContent(ctx,Number(ctx.match[2]),ctx.match[1]); });
 bot.command('upload',async ctx=>{
   if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
   await pool.query(
