@@ -1515,40 +1515,63 @@ bot.command('checkchannels',async ctx=>{
 async function sendStats(ctx) {
   if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
   const q=await Promise.all([
-    pool.query('SELECT COUNT(*)::int n FROM contents'),
+    pool.query("SELECT COUNT(*)::int n FROM media_variants WHERE status='available'"),
     pool.query("SELECT COUNT(*)::int n FROM contents WHERE type='movie'"),
     pool.query("SELECT COUNT(*)::int n FROM contents WHERE type='series'"),
-    pool.query('SELECT COUNT(*)::int n FROM content_units'),
-    pool.query('SELECT COUNT(*)::int n FROM media_variants'),
-    pool.query("SELECT COUNT(*)::int n FROM media_variants WHERE status='awaiting_video'"),
+    pool.query("SELECT COUNT(*)::int n FROM media_variants WHERE status IN ('draft','awaiting_video','error')"),
     pool.query('SELECT COUNT(*)::int n FROM users'),
     pool.query("SELECT COUNT(*)::int n,COALESCE(SUM(start_count),0)::int total FROM users WHERE started_at IS NOT NULL"),
     pool.query('SELECT COUNT(DISTINCT telegram_user_id)::int n,COALESCE(SUM(view_count),0)::int total FROM content_views'),
     pool.query("SELECT c.title,c.code,COUNT(DISTINCT v.telegram_user_id)::int AS viewers, COALESCE(SUM(v.view_count),0)::int AS plays FROM contents c JOIN content_views v ON v.content_id=c.id WHERE c.status='active' GROUP BY c.id ORDER BY viewers DESC,plays DESC LIMIT 10"),
-    pool.query('SELECT COUNT(*)::int n FROM user_favorites')
+    pool.query('SELECT COUNT(*)::int n FROM user_favorites'),
+    pool.query("SELECT COUNT(*)::int n FROM contents c WHERE c.status='active' AND EXISTS (SELECT 1 FROM content_units u WHERE u.content_id=c.id) AND NOT EXISTS (SELECT 1 FROM content_units u WHERE u.content_id=c.id AND NOT EXISTS (SELECT 1 FROM media_variants m WHERE m.content_unit_id=u.id AND m.status='available'))")
   ]);
-  const top=q[9].rows.length ? q[9].rows.map((x,i)=>
-    (i+1)+'. '+escapeHtml(x.title)+' · '+escapeHtml(x.code)+' — '+x.viewers+' odam / '+x.plays+' marta'
-  ).join('\n') : 'Hozircha ko‘rishlar yo‘q.';
+  const top=q[7].rows.length ? q[7].rows.map((x,i)=>(i+1)+'. '+escapeHtml(x.title)+' · '+escapeHtml(x.code)+' — '+x.viewers+' odam / '+x.plays+' marta').join('\n') : 'Hozircha ko‘rishlar yo‘q.';
   await ctx.reply(
     '📊 <b>BEK KINO STATISTIKASI</b>\n\n'+
-    '👥 Bazadagi foydalanuvchilar: '+q[6].rows[0].n+'\n'+
-    '🆕 /start bosgan noyob odamlar: '+q[7].rows[0].n+'\n'+
-    '🔁 Jami /start bosishlar: '+q[7].rows[0].total+'\n\n'+
-    '📚 <b>Jami kino/serial yozuvlari:</b> '+q[0].rows[0].n+'\n'+
-    '🎬 Filmlar: '+q[1].rows[0].n+' · 📺 Seriallar: '+q[2].rows[0].n+'\n'+
-    '📂 Qismlar/epizodlar: '+q[3].rows[0].n+'\n\n'+
-    '🎞 <b>Yuklangan video variantlari:</b> '+q[4].rows[0].n+'\n'+
-    '⏳ Video kutilayotgan variantlar: '+q[5].rows[0].n+'\n'+
-    '❤️ Sevimlilarga qo‘shilganlar: '+q[10].rows[0].n+'\n\n'+
-    '👥 Video olgan noyob foydalanuvchilar: '+q[8].rows[0].n+'\n'+
-    '▶️ Jami video yuborishlar: '+q[8].rows[0].total+'\n\n'+
+    '🎞 <b>Barcha yuklangan videolar:</b> '+q[0].rows[0].n+' ta\n'+
+    '🎬 <b>Kinolar soni:</b> '+q[1].rows[0].n+' ta\n'+
+    '📺 Seriallar soni: '+q[2].rows[0].n+' ta\n'+
+    '✅ To‘liq video yuklangan kontentlar: '+q[9].rows[0].n+' ta\n'
+    +'⏳ Yuklanmagan / xatoli video variantlari: '+q[3].rows[0].n+' ta\n\n'+
+    '👥 Bazadagi foydalanuvchilar: '+q[4].rows[0].n+'\n'+
+    '🆕 /start bosgan noyob odamlar: '+q[5].rows[0].n+'\n'+
+    '🔁 Jami /start bosishlar: '+q[5].rows[0].total+'\n\n'+
+    '❤️ Sevimlilarga qo‘shilganlar: '+q[8].rows[0].n+'\n'+
+    '👥 Video olgan noyob foydalanuvchilar: '+q[6].rows[0].n+'\n'+
+    '▶️ Jami video yuborishlar: '+q[6].rows[0].total+'\n\n'+
     '<b>🔥 TOP 10 ENG KO‘P KO‘RILGAN</b>\n'+top,
-    {parse_mode:'HTML'}
+    {parse_mode:'HTML',...Markup.inlineKeyboard([
+      [Markup.button.callback('📋 To‘liq yuklanganlar ro‘yxati','stats:complete:0')],
+      [Markup.button.callback('🔄 Statistikani yangilash','admin:stats')],
+      [Markup.button.callback('⬅️ Admin menyusi','admin:commands')]
+    ])}
   );
-  return;
-
 }
+
+async function showCompleteUploads(ctx,page=0) {
+  if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q.',{show_alert:true});
+  const pageSize=15,offset=Math.max(0,page)*pageSize;
+  const from = "FROM contents c WHERE c.status='active' AND EXISTS (SELECT 1 FROM content_units u WHERE u.content_id=c.id) AND NOT EXISTS (SELECT 1 FROM content_units u WHERE u.content_id=c.id AND NOT EXISTS (SELECT 1 FROM media_variants m WHERE m.content_unit_id=u.id AND m.status='available'))";
+  const [items,total]=await Promise.all([
+    pool.query("SELECT c.id,c.title,c.code,c.type,(SELECT COUNT(*)::int FROM content_units u WHERE u.content_id=c.id) AS unit_count,(SELECT COUNT(*)::int FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id WHERE u.content_id=c.id AND m.status='available') AS video_count "+from+" ORDER BY c.title LIMIT $1 OFFSET $2",[pageSize,offset]),
+    pool.query('SELECT COUNT(*)::int AS total '+from)
+  ]);
+  const count=Number(total.rows[0].total),pages=Math.max(1,Math.ceil(count/pageSize));
+  if(!items.rowCount) {
+    await ctx.answerCbQuery();
+    return ctx.reply('📋 Hozircha barcha qismlari uchun kamida bittadan video yuklangan kino yoki serial yo‘q.',Markup.inlineKeyboard([[Markup.button.callback('🔄 Statistikaga qaytish','admin:stats')],[Markup.button.callback('⬅️ Admin menyusi','admin:commands')]]));
+  }
+  const lines=items.rows.map((x,i)=>(offset+i+1)+'. '+(x.type==='series'?'📺 ':'🎬 ')+escapeHtml(x.title)+' · <code>'+escapeHtml(x.code)+'</code>\n   📂 '+x.unit_count+' qism/epizod · 🎞 '+x.video_count+' ta video').join('\n\n');
+  const nav=[];
+  if(page>0) nav.push(Markup.button.callback('⬅️ Oldingi',`stats:complete:${page-1}`));
+  if((page+1)*pageSize<count) nav.push(Markup.button.callback('Keyingi ➡️',`stats:complete:${page+1}`));
+  const rows=[]; if(nav.length) rows.push(nav);
+  rows.push([Markup.button.callback('🔄 Statistikaga qaytish','admin:stats')],[Markup.button.callback('⬅️ Admin menyusi','admin:commands')]);
+  await ctx.answerCbQuery();
+  return ctx.reply('📋 <b>TO‘LIQ YUKLANGAN KONTENTLAR</b>\nJami: '+count+' ta · '+(page+1)+'/'+pages+'-sahifa\n\n'+lines,{parse_mode:'HTML',...Markup.inlineKeyboard(rows)});
+}
+bot.action(/^stats:complete:(\d+)$/,async ctx=>showCompleteUploads(ctx,Number(ctx.match[1])));
 bot.command('stats',sendStats);
 
 // Video arxivga botning /upload sessiyasi orqali ko'chiriladi va
