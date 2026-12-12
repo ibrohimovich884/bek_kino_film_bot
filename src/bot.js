@@ -1007,32 +1007,44 @@ async function showMissingVersions(ctx,category=null,page=0) {
   if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
   const base = `WITH unit_flags AS (
     SELECT u.id,u.content_id,
-      BOOL_OR(m.status='available' AND LOWER(m.language) IN ('uzbek','o‘zbekcha','uzbekcha') AND LOWER(m.quality)='720p') AS has_720,
-      BOOL_OR(m.status='available' AND LOWER(m.language) IN ('uzbek','o‘zbekcha','uzbekcha')) AS has_uzbek,
-      BOOL_OR(m.status='available' AND LOWER(m.language) IN ('uzbek','o‘zbekcha','uzbekcha') AND LOWER(m.quality) IN ('480p','360p')) AS has_lower
+      BOOL_OR(m.status='available' AND LOWER(m.language)='uzbek' AND LOWER(m.quality)='720p') AS has_720,
+      BOOL_OR(m.status='available' AND LOWER(m.language)='uzbek') AS has_uzbek,
+      BOOL_OR(m.status='available' AND LOWER(m.language) IN ('english','ingliz','inglizcha')) AS has_english,
+      BOOL_OR(m.status='available' AND LOWER(m.language) IN ('russian','rus','ruscha')) AS has_russian,
+      BOOL_OR(m.status='available' AND LOWER(m.language)='uzbek' AND LOWER(m.quality) IN ('480p','360p')) AS has_lower
     FROM content_units u LEFT JOIN media_variants m ON m.content_unit_id=u.id
     WHERE u.unit_type IN ('movie_main','movie_part') GROUP BY u.id,u.content_id
   ), movie_flags AS (
     SELECT c.id,c.title,c.code,BOOL_AND(COALESCE(f.has_720,FALSE)) AS all_720,
       BOOL_AND(COALESCE(f.has_uzbek,FALSE)) AS all_uzbek,
+      BOOL_AND(COALESCE(f.has_english,FALSE)) AS all_english,
+      BOOL_AND(COALESCE(f.has_russian,FALSE)) AS all_russian,
       BOOL_AND(COALESCE(f.has_lower,FALSE)) AS all_lower,COUNT(f.id)::int AS unit_count
     FROM contents c JOIN unit_flags f ON f.content_id=c.id
     WHERE c.status='active' AND c.type='movie' GROUP BY c.id
   )`;
+  const filters={
+    '720':{sql:'NOT all_720',label:'720p',language:'Uzbek'},
+    uzbek:{sql:'NOT all_uzbek',label:'O‘zbek tili',language:'Uzbek'},
+    english:{sql:'NOT all_english',label:'Ingliz tili',language:'English'},
+    russian:{sql:'NOT all_russian',label:'Rus tili',language:'Russian'},
+    lower:{sql:'NOT all_lower',label:'480p / 360p',language:'Uzbek'}
+  };
   if (!category) {
-    const [a,b,c] = await Promise.all([
-      pool.query(`${base} SELECT COUNT(*)::int AS n FROM movie_flags WHERE unit_count>0 AND NOT all_720`),
-      pool.query(`${base} SELECT COUNT(*)::int AS n FROM movie_flags WHERE unit_count>0 AND NOT all_uzbek`),
-      pool.query(`${base} SELECT COUNT(*)::int AS n FROM movie_flags WHERE unit_count>0 AND NOT all_lower`)
-    ]);
-    return ctx.reply('🎯 <b>Yetishmayotgan qismlar</b>\nKerakli bo‘limni tanlang:',{parse_mode:'HTML',...Markup.inlineKeyboard([
-      [Markup.button.callback(`🎞 720p yetishmaydi · ${a.rows[0].n}`,'missingcat:720:0')],
-      [Markup.button.callback(`🇺🇿 O‘zbek tili yetishmaydi · ${b.rows[0].n}`,'missingcat:uzbek:0')],
-      [Markup.button.callback(`📼 480p / 360p yetishmaydi · ${c.rows[0].n}`,'missingcat:lower:0')],
+    const counts=await Promise.all(Object.entries(filters).map(async ([key,item])=>{
+      const r=await pool.query(`${base} SELECT COUNT(*)::int AS n FROM movie_flags WHERE unit_count>0 AND ${item.sql}`);
+      return [key,r.rows[0].n,item.label];
+    }));
+    const countMap=Object.fromEntries(counts.map(([key,n,label])=>[key,{n,label}]));
+    return ctx.reply('🎯 <b>Yetishmayotgan qismlar</b>\\nKerakli bo‘limni tanlang:',{parse_mode:'HTML',...Markup.inlineKeyboard([
+      [Markup.button.callback(`🎞 720p yetishmaydi · ${countMap['720'].n}`,'missingcat:720:0')],
+      [Markup.button.callback(`🇺🇿 O‘zbek tili yetishmaydi · ${countMap.uzbek.n}`,'missingcat:uzbek:0')],
+      [Markup.button.callback(`🇬🇧 Ingliz tili yetishmaydi · ${countMap.english.n}`,'missingcat:english:0')],
+      [Markup.button.callback(`🇷🇺 Rus tili yetishmaydi · ${countMap.russian.n}`,'missingcat:russian:0')],
+      [Markup.button.callback(`📼 480p / 360p yetishmaydi · ${countMap.lower.n}`,'missingcat:lower:0')],
       [Markup.button.callback('⬅️ Admin menyusi','admin:commands')]
     ])});
   }
-  const filters={720:{sql:'NOT all_720',label:'720p'},uzbek:{sql:'NOT all_uzbek',label:'O‘zbek tili'},lower:{sql:'NOT all_lower',label:'480p / 360p'}};
   const selected=filters[category];
   if (!selected) return ctx.reply('Bo‘lim topilmadi.');
   const pageSize=20,offset=Math.max(0,page)*pageSize;
@@ -1045,19 +1057,19 @@ async function showMissingVersions(ctx,category=null,page=0) {
     [Markup.button.callback('⬅️ Bo‘limlarga qaytish','missinghome')],
     [Markup.button.callback('⬅️ Admin menyusi','admin:commands')]
   ]));
-  const rows=items.rows.map(x=>[Markup.button.callback(`🎬 ${x.title} · ${x.code}`,`missingupload:${x.id}`)]);
+  const rows=items.rows.map(x=>[Markup.button.callback(`🎬 ${x.title} · ${x.code}`,`missingupload:${selected.language}:${x.id}`)]);
   const nav=[];
   if(page>0) nav.push(Markup.button.callback('⬅️ Oldingi',`missingcat:${category}:${page-1}`));
   if((page+1)*pageSize<count) nav.push(Markup.button.callback('Keyingi ➡️',`missingcat:${category}:${page+1}`));
   if(nav.length) rows.push(nav);
   rows.push([Markup.button.callback('⬅️ Bo‘limlarga qaytish','missinghome')],[Markup.button.callback('📤 Barcha kinolar','admin:upload')]);
-  return ctx.reply(`🎯 <b>${selected.label} yetishmayotgan kinolar</b> · ${page+1}/${pages}\nJami: ${count} ta kino\n\nKino nomini bossangiz, shu kino uchun o‘zbekcha video yuklash boshlanadi.`,{parse_mode:'HTML',...Markup.inlineKeyboard(rows)});
+  return ctx.reply(`🎯 <b>${selected.label} yetishmayotgan kinolar</b> · ${page+1}/${pages}\\nJami: ${count} ta kino\\n\\nKino nomini bossangiz, shu til uchun video yuklash boshlanadi.`,{parse_mode:'HTML',...Markup.inlineKeyboard(rows)});
 }
 bot.command('missing',async ctx=>{ if(!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.'); return showMissingVersions(ctx); });
 bot.action('admin:missing',async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Avval /admin orqali kiring.',{show_alert:true}); await ctx.answerCbQuery(); return showMissingVersions(ctx); });
 bot.action('missinghome',async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true}); await ctx.answerCbQuery(); return showMissingVersions(ctx); });
-bot.action(/^missingcat:(720|uzbek|lower):(\d+)$/,async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true}); await ctx.answerCbQuery(); return showMissingVersions(ctx,ctx.match[1],Number(ctx.match[2])); });
-bot.action(/^missingupload:(\d+)$/,async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true}); await ctx.answerCbQuery(); return startUploadForContent(ctx,Number(ctx.match[1]),'Uzbek'); });
+bot.action(/^missingcat:(720|uzbek|english|russian|lower):(\\d+)$/,async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true}); await ctx.answerCbQuery(); return showMissingVersions(ctx,ctx.match[1],Number(ctx.match[2])); });
+bot.action(/^missingupload:(Uzbek|English|Russian):(\\d+)$/,async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true}); await ctx.answerCbQuery(); return startUploadForContent(ctx,Number(ctx.match[2]),ctx.match[1]); });
 bot.command('upload',async ctx=>{
   if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
   await pool.query(
