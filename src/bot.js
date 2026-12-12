@@ -245,26 +245,42 @@ async function showVariants(ctx,unitId,contentId) {
 }
 async function search(ctx,value) {
   const q=String(value || '').trim();
-  if (!q) return ctx.reply('Kino kodini yuboring.');
-  if (!/^\d{1,8}$/.test(q)) return ctx.reply('🔢 Qidiruv faqat kino kodi orqali ishlaydi. 1–8 xonali kod yuboring.',homeKeyboard());
-  const r=await pool.query("SELECT id,title,code FROM contents WHERE code=$1 AND status='active'",[q]);
-  if (!r.rowCount) { await pool.query('INSERT INTO search_logs (telegram_user_id,content_id,searched_value,found) VALUES ($1,NULL,$2,FALSE)',[ctx.from.id,q]); return catalogNotFound(ctx); }
-  const ready=await pool.query("SELECT EXISTS(SELECT 1 FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id WHERE u.content_id=$1 AND m.status='available') AS ready",[r.rows[0].id]);
-  await pool.query('INSERT INTO search_logs (telegram_user_id,content_id,searched_value,found) VALUES ($1,$2,$3,$4)',[ctx.from.id,r.rows[0].id,q,Boolean(ready.rows[0]?.ready)]);
-  if (!ready.rows[0]?.ready) return ctx.reply('⏳ Bu kino hali tayyor emas. Video yuklangach katalogda paydo bo‘ladi.',homeKeyboard());
-  if (r.rowCount>1) return ctx.reply('Natijani tanlang:',Markup.inlineKeyboard(r.rows.map(c=>[
-    Markup.button.callback(`${c.title} · ${c.code}`,`content:${c.id}`)
-  ])));
-  const c=await contentByCode(r.rows[0].code);
-  const availableVariants=await pool.query(
-    `SELECT m.id FROM media_variants m
-     JOIN content_units u ON u.id=m.content_unit_id
-     WHERE u.content_id=$1 AND m.status='available'
-     ORDER BY u.sort_order,u.id,m.language,m.quality`,
-    [c.id]
+  if (!q) return ctx.reply('Kino kodi yoki nomini yuboring.');
+  if (q.length>100) return ctx.reply('Qidiruv matni 100 belgidan oshmasin.');
+
+  let results;
+  if (/^\\d{1,8}$/.test(q)) {
+    const r=await pool.query(
+      "SELECT id,title,code FROM contents WHERE code=$1 AND status='active' AND EXISTS (SELECT 1 FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id WHERE u.content_id=contents.id AND m.status='available')",
+      [q]
+    );
+    results=r.rows;
+  } else {
+    const pattern='%'+q+'%';
+    const r=await pool.query(
+      `SELECT DISTINCT c.id,c.title,c.code
+       FROM contents c LEFT JOIN content_aliases a ON a.content_id=c.id
+       WHERE c.status='active'
+         AND (c.title ILIKE $1 OR c.original_title ILIKE $1 OR a.alias ILIKE $1)
+         AND EXISTS (SELECT 1 FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id WHERE u.content_id=c.id AND m.status='available')
+       ORDER BY c.title LIMIT 20`,
+      [pattern]
+    );
+    results=r.rows;
+  }
+
+  await pool.query(
+    'INSERT INTO search_logs (telegram_user_id,content_id,searched_value,found) VALUES ($1,$2,$3,$4)',
+    [ctx.from.id,results[0]?.id || null,q,results.length>0]
   );
-  if (availableVariants.rowCount===1) return sendVariant(ctx,Number(availableVariants.rows[0].id));
-  return showContent(ctx,c);
+  if (!results.length) return catalogNotFound(ctx);
+  if (results.length===1) {
+    const content=await contentByCode(results[0].code);
+    return showContent(ctx,content);
+  }
+  return ctx.reply('🔎 Topilgan kinolar:',Markup.inlineKeyboard(
+    results.map(item=>[Markup.button.callback(`🎬 ${item.title} · ${item.code}`,`content:${item.id}`)])
+  ));
 }
 // Har qanday yangi admin buyrug‘i avvalgi wizardni bekor qiladi.
 // /confirm qoralamani tasdiqlashi kerak, shu sababli u istisno.
