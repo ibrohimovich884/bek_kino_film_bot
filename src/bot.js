@@ -201,7 +201,6 @@ async function showContent(ctx,content,edit=false) {
   const count=rating.rows[0].count;
   const caption=fitCaptionLines([
     `🎬 <b>${escapeHtml(content.title)}</b>`,
-    content.original_title ? `🌐 ${escapeHtml(content.original_title)}` : null,
     content.year ? `📅 ${content.year}` : null,
     content.country ? `🌍 ${escapeHtml(content.country)}` : null,
     content.age_rating ? `🔞 Yosh chegarasi: ${escapeHtml(content.age_rating)}` : null,
