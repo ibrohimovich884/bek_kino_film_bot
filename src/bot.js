@@ -1154,8 +1154,8 @@ async function showMissingVersions(ctx,category=null,page=0) {
 bot.command('missing',async ctx=>{ if(!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.'); return showMissingVersions(ctx); });
 bot.action('admin:missing',async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Avval /admin orqali kiring.',{show_alert:true}); await ctx.answerCbQuery(); return showMissingVersions(ctx); });
 bot.action('missinghome',async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true}); await ctx.answerCbQuery(); return showMissingVersions(ctx); });
-bot.action(/^missingcat:(poster|720|uzbek|english|russian|lower):(\\d+)$/,async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true}); await ctx.answerCbQuery(); return showMissingVersions(ctx,ctx.match[1],Number(ctx.match[2])); });
-bot.action(/^missingposteropen:(\\d+)$/,async ctx=>{
+bot.action(/^missingcat:(poster|720|uzbek|english|russian|lower):(\d+)$/,async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true}); await ctx.answerCbQuery(); return showMissingVersions(ctx,ctx.match[1],Number(ctx.match[2])); });
+bot.action(/^missingposteropen:(\d+)$/,async ctx=>{
   if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
   await ctx.answerCbQuery();
   const contentId=Number(ctx.match[1]);
