@@ -664,11 +664,11 @@ bot.action(/^addtype:(movie|series)$/,async ctx=>{
 });
 bot.action(/^addskip:(original_title|aliases|poster|year|country|categories|age_rating|studio)$/,async ctx=>{
   if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
-  if (ctx.match[1]==='poster') return ctx.answerCbQuery('Poster majburiy. Avval poster rasmini yuboring.',{show_alert:true});
   await ctx.answerCbQuery();
   const transitions={
     original_title:['original_title','aliases','Muqobil nomlarni vergul bilan yuboring (ruscha, inglizcha va boshqalar) yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:aliases')]])],
-    aliases:['aliases','poster','🖼 Poster rasmini yuboring. Bu majburiy.',null],
+    aliases:['aliases','poster','🖼 Poster rasmini yuboring yoki keyinroq qo‘shish uchun o‘tkazing.',Markup.inlineKeyboard([[Markup.button.callback('⏭ Postersiz davom etish','addskip:poster')]])],
+    poster:['poster','year','Chiqarilgan yilini yuboring (masalan 2024) yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:year')]])],
     year:['year','country','Kino qaysi davlat(lar)da ishlangan? Davlat nomini yuboring. Bir nechta bo‘lsa vergul bilan ajrating (masalan: AQSH, Buyuk Britaniya) yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:country')]])],
     country:['country','categories','Kategoriyalarni vergul bilan yuboring (masalan: Jangari, Drama) yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:categories')]])],
     categories:['categories','age_rating','Yosh chegarasini tanlang yoki o‘zingiz yozing:',Markup.inlineKeyboard([['0+','6+','7+'].map(v=>Markup.button.callback(v,'addage:'+encodeURIComponent(v))),['9+','10+','12+'].map(v=>Markup.button.callback(v,'addage:'+encodeURIComponent(v))),['13+','16+','18+'].map(v=>Markup.button.callback(v,'addage:'+encodeURIComponent(v))),[Markup.button.callback('✍️ Qo‘lda yozish','addage:custom')],[Markup.button.callback('⏭ Davom etish','addskip:age_rating')]])],
@@ -699,6 +699,12 @@ bot.action(/^addage:(.+)$/,async ctx=>{
 bot.on('photo',async(ctx,next)=>{
   if (!isAdmin(ctx)) return next();
   const s=await adminSession(ctx.from.id);
+  if (s && s.step==='missing_poster') {
+    const contentId=Number(s.data.content_id);
+    await pool.query('UPDATE contents SET poster_file_id=$1,updated_at=NOW() WHERE id=$2',[ctx.message.photo.at(-1).file_id,contentId]);
+    await ctx.reply('✅ Poster saqlandi. Endi yetishmayotgan ma’lumotlarni tekshiramiz.');
+    return continueMissingCompletion(ctx,contentId);
+  }
   if (!s || s.step!=='poster') return next();
   const d={...s.data,poster_file_id:ctx.message.photo.at(-1).file_id};
   await pool.query("UPDATE admin_sessions SET step='year',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",
@@ -748,6 +754,31 @@ bot.on('text',async(ctx,next)=>{
     const s=await adminSession(ctx.from.id);
     if (s) {
       const value=ctx.message.text.trim(), d={...s.data};
+      if (s.step==='missing_year' || s.step==='missing_country' || s.step==='missing_categories' || s.step==='missing_age_rating' || s.step==='missing_studio') {
+        const contentId=Number(d.content_id);
+        const field=s.step.replace('missing_','');
+        if (field==='year') {
+          if (!/^\d{4}$/.test(value)) return ctx.reply('Yilni 4 xonali raqamda yuboring.');
+          await pool.query('UPDATE contents SET year=$1,updated_at=NOW() WHERE id=$2',[Number(value),contentId]);
+        } else if (field==='country') {
+          if (value.length>150) return ctx.reply('Davlat nomi 150 belgidan oshmasin.');
+          await pool.query('UPDATE contents SET country=$1,updated_at=NOW() WHERE id=$2',[value,contentId]);
+        } else if (field==='categories') {
+          const names=[...new Set(value.split(/[,;]/).map(x=>x.trim()).filter(Boolean))];
+          if (names.some(x=>x.length>150)) return ctx.reply('Janr nomi 150 belgidan oshmasin.');
+          for (const name of names) {
+            const cat=await pool.query('INSERT INTO categories (name,slug) VALUES ($1,$2) ON CONFLICT (name) DO UPDATE SET name=EXCLUDED.name RETURNING id',[name,slugify(name)]);
+            await pool.query('INSERT INTO content_categories (content_id,category_id) VALUES ($1,$2) ON CONFLICT DO NOTHING',[contentId,cat.rows[0].id]);
+          }
+        } else if (field==='age_rating') {
+          if (!value || value.length>10) return ctx.reply('Yosh chegarasi 10 belgidan oshmasin.');
+          await pool.query('UPDATE contents SET age_rating=$1,updated_at=NOW() WHERE id=$2',[value,contentId]);
+        } else if (field==='studio') {
+          if (!value || value.length>150) return ctx.reply('Studiya nomi 1–150 belgi bo‘lsin.');
+          await pool.query('UPDATE contents SET studio=$1,updated_at=NOW() WHERE id=$2',[value,contentId]);
+        }
+        return continueMissingCompletion(ctx,contentId);
+      }
       if (s.step==='title') {
         d.title=value;
         await pool.query("UPDATE admin_sessions SET step='original_title',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
@@ -763,7 +794,7 @@ bot.on('text',async(ctx,next)=>{
         if (aliases.some(x=>x.length>250)) return ctx.reply('Har bir muqobil nom 250 belgidan oshmasin.');
         d.aliases=aliases;
         await pool.query("UPDATE admin_sessions SET step='poster',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
-        return ctx.reply('🖼 Poster rasmini yuboring. Bu majburiy.');
+        return ctx.reply('🖼 Poster rasmini yuboring yoki keyinroq qo‘shish uchun o‘tkazing:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Postersiz davom etish','addskip:poster')]]));
       }
       if (s.step==='year') {
         if (!/^\d{4}$/.test(value)) return ctx.reply('Yilni 4 xonali raqamda yuboring.');
@@ -852,8 +883,8 @@ bot.command('confirm',async ctx=>{
     await client.query('BEGIN');
     const id=await uniqueContentId(client);
     await client.query(
-      'INSERT INTO contents (id,code,type,title,original_title,poster_file_id,year,country,age_rating,duration_minutes,studio) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
-      [id,d.code,d.type,d.title,d.original_title || null,d.poster_file_id,d.year,d.country || null,d.age_rating || null,d.duration_minutes || null,d.studio || null]
+      'INSERT INTO contents (id,code,type,title,original_title,poster_file_id,year,country,age_rating,duration_minutes,studio,status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
+      [id,d.code,d.type,d.title,d.original_title || null,d.poster_file_id || null,d.year,d.country || null,d.age_rating || null,d.duration_minutes || null,d.studio || null,d.poster_file_id ? 'active' : 'draft']
     );
     for (const alias of (d.aliases || [])) {
       await client.query('INSERT INTO content_aliases (content_id,alias,language) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING',[id,alias,/[А-Яа-яЁё]/.test(alias)?'ru':'other']);
@@ -873,17 +904,21 @@ bot.command('confirm',async ctx=>{
     await client.query('DELETE FROM admin_sessions WHERE telegram_user_id=$1',[ctx.from.id]);
     await client.query('COMMIT');
     const nextStep = d.type==='movie'
-      ? `Video qo‘shish uchun /upload buyrug‘ini yuboring.`
+      ? (d.poster_file_id ? `Video qo‘shish uchun /upload buyrug‘ini yuboring.` : `Avval /missing bo‘limida poster va qolgan ma’lumotlarni to‘ldiring; keyin video yuklash ro‘yxatida paydo bo‘ladi.`)
       : `Avval epizod qo‘shing: /addunit ${d.code} episode 1 1, keyin /upload yuboring.`;
     let catalogMessage = '';
-    try {
-      const result = await publishCatalog(id);
-      catalogMessage = result.published
-        ? '\n✅ Katalog kanaliga post yuborildi.'
-        : `\n⚠️ Katalog post qilinmadi: ${result.reason}.`;
-    } catch (publishError) {
-      console.error('Catalog publish after confirm failed:', publishError);
-      catalogMessage = `\n⚠️ Bazaga saqlandi, lekin katalog kanaliga yuborilmadi: ${publishError.description || publishError.message}`;
+    if (!d.poster_file_id) {
+      catalogMessage = '\\n🖼 Poster yo‘q: kontent qoralama sifatida saqlandi, katalogga hozircha chiqarilmadi.';
+    } else {
+      try {
+        const result = await publishCatalog(id);
+        catalogMessage = result.published
+          ? '\\n✅ Katalog kanaliga post yuborildi.'
+          : `\\n⚠️ Katalog post qilinmadi: ${result.reason}.`;
+      } catch (publishError) {
+        console.error('Catalog publish after confirm failed:', publishError);
+        catalogMessage = `\\n⚠️ Bazaga saqlandi, lekin katalog kanaliga yuborilmadi: ${publishError.description || publishError.message}`;
+      }
     }
     return ctx.reply(`✅ Kontent yaratildi. Kod: ${d.code}${catalogMessage}\n${nextStep}`);
   } catch(e) {
@@ -1003,8 +1038,57 @@ async function showUploadContents(ctx,page=0) {
   rows.push([Markup.button.callback('❌ Bekor qilish','uploadcancel')]);
   return ctx.reply(`📤 <b>Video qo‘shish</b> · ${page+1}/${pages}\nKerakli film yoki serialni tanlang:`,{parse_mode:'HTML',...Markup.inlineKeyboard(rows)});
 }
+async function showMissingPosterList(ctx,page=0) {
+  const pageSize=20,offset=Math.max(0,page)*pageSize;
+  const [items,total]=await Promise.all([
+    pool.query("SELECT id,title,code,type,poster_file_id FROM contents WHERE status='draft' OR poster_file_id IS NULL ORDER BY created_at DESC LIMIT $1 OFFSET $2",[pageSize,offset]),
+    pool.query("SELECT COUNT(*)::int AS total FROM contents WHERE status='draft' OR poster_file_id IS NULL")
+  ]);
+  const count=total.rows[0].total,pages=Math.max(1,Math.ceil(count/pageSize));
+  if(!items.rowCount) return ctx.reply('✅ Poster yoki ma’lumot yetishmayotgan qoralama yo‘q.',Markup.inlineKeyboard([[Markup.button.callback('⬅️ Bo‘limlarga qaytish','missinghome')]]));
+  const rows=items.rows.map(x=>[Markup.button.callback(`${x.type==='series'?'📺':'🎬'} ${x.title} · ${x.code}`,`missingposteropen:${x.id}`)]);
+  const nav=[];
+  if(page>0) nav.push(Markup.button.callback('⬅️ Oldingi',`missingcat:poster:${page-1}`));
+  if((page+1)*pageSize<count) nav.push(Markup.button.callback('Keyingi ➡️',`missingcat:poster:${page+1}`));
+  if(nav.length) rows.push(nav);
+  rows.push([Markup.button.callback('⬅️ Bo‘limlarga qaytish','missinghome')]);
+  return ctx.reply(`🖼 <b>Poster / ma’lumot yetishmayotganlar</b> · ${page+1}/${pages}\nJami: ${count} ta\n\nKinoni tanlang: poster yuklang, so‘ng mavjud bo‘lmagan ma’lumotlarni to‘ldiring. Tayyor bo‘lgach katalogga chiqariladi.`,{parse_mode:'HTML',...Markup.inlineKeyboard(rows)});
+}
+async function continueMissingCompletion(ctx,contentId) {
+  const r=await pool.query(`SELECT c.id,c.title,c.type,c.poster_file_id,c.year,c.country,c.age_rating,c.studio,
+    EXISTS(SELECT 1 FROM content_categories cc WHERE cc.content_id=c.id) AS has_categories
+    FROM contents c WHERE c.id=$1 AND c.status IN ('draft','active')`,[contentId]);
+  if(!r.rowCount) return ctx.reply('Kontent topilmadi.');
+  const c=r.rows[0],s=await adminSession(ctx.from.id),skipped=s?.data?.skipped||[];
+  const ask=async(step,prompt)=>{
+    await pool.query("UPDATE admin_sessions SET step=$2,data=$3,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,step,JSON.stringify({content_id:contentId,skipped})]);
+    return ctx.reply(prompt,Markup.inlineKeyboard([[Markup.button.callback('⏭ O‘tkazib yuborish','missingcomplete:skip')]]));
+  };
+  if(!c.poster_file_id) {
+    await pool.query("UPDATE admin_sessions SET step='missing_poster',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify({content_id:contentId,skipped})]);
+    return ctx.reply(`🖼 “${c.title}” uchun poster rasmini yuboring. Poster majburiy.`);
+  }
+  if(c.year===null && !skipped.includes('year')) return ask('missing_year',`📅 “${c.title}” — chiqarilgan yilini yuboring (masalan 2024).`);
+  if(!c.country && !skipped.includes('country')) return ask('missing_country',`🌍 “${c.title}” — ishlab chiqarilgan davlat(lar)ni yuboring. Bir nechtasini vergul bilan ajrating.`);
+  if(!c.has_categories && !skipped.includes('categories')) return ask('missing_categories',`🎭 “${c.title}” — janrlarini vergul bilan yuboring (masalan: Jangari, Drama).`);
+  if(!c.age_rating && !skipped.includes('age_rating')) return ask('missing_age_rating',`🔞 “${c.title}” — yosh chegarasini yuboring (masalan 12+, 16+ yoki PG-13).`);
+  if(!c.studio && !skipped.includes('studio')) return ask('missing_studio',`🏢 “${c.title}” — kinostudiyasini yuboring.`);
+  await pool.query("UPDATE contents SET status='active',updated_at=NOW() WHERE id=$1",[contentId]);
+  if(c.type==='movie') await pool.query("INSERT INTO content_units (content_id,unit_type,sort_order) SELECT $1,'movie_main',1 WHERE NOT EXISTS (SELECT 1 FROM content_units WHERE content_id=$1)",[contentId]);
+  await pool.query('DELETE FROM admin_sessions WHERE telegram_user_id=$1',[ctx.from.id]);
+  let note='';
+  try {
+    const published=await publishCatalog(contentId);
+    note=published.published?'\n📢 Katalog/reklama kanaliga chiqarildi.':`\n⚠️ Katalogga chiqarilmadi: ${published.reason}`;
+  } catch(error) {
+    console.error('Catalog publish after missing metadata completion failed:',error);
+    note='\n⚠️ Ma’lumotlar saqlandi, lekin katalog kanaliga yuborishda xatolik: '+(error.description||error.message);
+  }
+  return ctx.reply(`✅ “${c.title}” tayyor. Poster va mavjud ma’lumotlar saqlandi.${note}\n📤 Endi /upload bo‘limida kino ro‘yxatda ko‘rinadi.`);
+}
 async function showMissingVersions(ctx,category=null,page=0) {
   if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
+  if (category==='poster') return showMissingPosterList(ctx,page);
   const base = `WITH unit_flags AS (
     SELECT u.id,u.content_id,
       BOOL_OR(m.status='available' AND LOWER(m.language)='uzbek' AND LOWER(m.quality)='720p') AS has_720,
@@ -1031,12 +1115,13 @@ async function showMissingVersions(ctx,category=null,page=0) {
     lower:{sql:'NOT all_lower',label:'480p / 360p',language:'Uzbek'}
   };
   if (!category) {
-    const counts=await Promise.all(Object.entries(filters).map(async ([key,item])=>{
+    const [counts,posterCount]=await Promise.all([Promise.all(Object.entries(filters).map(async ([key,item])=>{
       const r=await pool.query(`${base} SELECT COUNT(*)::int AS n FROM movie_flags WHERE unit_count>0 AND ${item.sql}`);
       return [key,r.rows[0].n,item.label];
-    }));
+    })),pool.query("SELECT COUNT(*)::int AS n FROM contents WHERE status='draft' OR poster_file_id IS NULL")]);
     const countMap=Object.fromEntries(counts.map(([key,n,label])=>[key,{n,label}]));
     return ctx.reply('🎯 <b>Yetishmayotgan qismlar</b>\\nKerakli bo‘limni tanlang:',{parse_mode:'HTML',...Markup.inlineKeyboard([
+      [Markup.button.callback(`🖼 Poster / ma’lumot yetishmaydi · ${posterCount.rows[0].n}`,'missingcat:poster:0')],
       [Markup.button.callback(`🎞 720p yetishmaydi · ${countMap['720'].n}`,'missingcat:720:0')],
       [Markup.button.callback(`🇺🇿 O‘zbek tili yetishmaydi · ${countMap.uzbek.n}`,'missingcat:uzbek:0')],
       [Markup.button.callback(`🇬🇧 Ingliz tili yetishmaydi · ${countMap.english.n}`,'missingcat:english:0')],
@@ -1068,7 +1153,27 @@ async function showMissingVersions(ctx,category=null,page=0) {
 bot.command('missing',async ctx=>{ if(!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.'); return showMissingVersions(ctx); });
 bot.action('admin:missing',async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Avval /admin orqali kiring.',{show_alert:true}); await ctx.answerCbQuery(); return showMissingVersions(ctx); });
 bot.action('missinghome',async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true}); await ctx.answerCbQuery(); return showMissingVersions(ctx); });
-bot.action(/^missingcat:(720|uzbek|english|russian|lower):(\\d+)$/,async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true}); await ctx.answerCbQuery(); return showMissingVersions(ctx,ctx.match[1],Number(ctx.match[2])); });
+bot.action(/^missingcat:(poster|720|uzbek|english|russian|lower):(\\d+)$/,async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true}); await ctx.answerCbQuery(); return showMissingVersions(ctx,ctx.match[1],Number(ctx.match[2])); });
+bot.action(/^missingposteropen:(\\d+)$/,async ctx=>{
+  if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
+  await ctx.answerCbQuery();
+  const contentId=Number(ctx.match[1]);
+  const r=await pool.query("SELECT id,title,poster_file_id FROM contents WHERE id=$1 AND status IN ('draft','active')",[contentId]);
+  if(!r.rowCount) return ctx.reply('Kino topilmadi yoki faol emas.');
+  await pool.query("INSERT INTO admin_sessions (telegram_user_id,step,data) VALUES ($1,'missing_poster',$2) ON CONFLICT (telegram_user_id) DO UPDATE SET step='missing_poster',data=EXCLUDED.data,updated_at=NOW()",[ctx.from.id,JSON.stringify({content_id:contentId})]);
+  if(!r.rows[0].poster_file_id) return ctx.reply(`🖼 “${r.rows[0].title}” uchun poster rasmini yuboring. Poster majburiy.`);
+  return continueMissingCompletion(ctx,contentId);
+});
+bot.action('missingcomplete:skip',async ctx=>{
+  if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
+  const s=await adminSession(ctx.from.id);
+  if(!s || !['missing_year','missing_country','missing_categories','missing_age_rating','missing_studio'].includes(s.step)) return ctx.answerCbQuery('Faol to‘ldirish bosqichi yo‘q.',{show_alert:true});
+  const field=s.step.replace('missing_','');
+  const skipped=[...new Set([...(s.data.skipped||[]),field])];
+  await pool.query('UPDATE admin_sessions SET data=$2,updated_at=NOW() WHERE telegram_user_id=$1',[ctx.from.id,JSON.stringify({...s.data,skipped})]);
+  await ctx.answerCbQuery('O‘tkazib yuborildi');
+  return continueMissingCompletion(ctx,Number(s.data.content_id));
+});
 bot.action(/^missingupload:(Uzbek|English|Russian):(\\d+)$/,async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true}); await ctx.answerCbQuery(); return startUploadForContent(ctx,Number(ctx.match[2]),ctx.match[1]); });
 bot.command('upload',async ctx=>{
   if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
