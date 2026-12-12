@@ -23,6 +23,9 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
     );
     const content = contentResult.rows[0];
     if (!content) throw new Error('Kontent bazadan topilmadi.');
+    if (content.status==='draft' || !content.poster_file_id) {
+      return { published: false, reason: 'Poster hali qo‘shilmagan. Avval /missing bo‘limida poster va ma’lumotlarni to‘ldiring.' };
+    }
 
     const variantsResult = await pool.query(
       `SELECT DISTINCT language,quality
