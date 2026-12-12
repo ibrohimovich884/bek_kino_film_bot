@@ -1082,6 +1082,13 @@ async function continueMissingCompletion(ctx,contentId) {
     note=published.published?'\n📢 Katalog/reklama kanaliga chiqarildi.':`\n⚠️ Katalogga chiqarilmadi: ${published.reason}`;
   } catch(error) {
     console.error('Catalog publish after missing metadata completion failed:',error);
+    if (error.code === 'POSTER_FILE_ID_INVALID') {
+      await pool.query(
+        "INSERT INTO admin_sessions (telegram_user_id,step,data) VALUES ($1,'missing_poster',$2) ON CONFLICT (telegram_user_id) DO UPDATE SET step='missing_poster',data=EXCLUDED.data,updated_at=NOW()",
+        [ctx.from.id,JSON.stringify({content_id:contentId})]
+      );
+      return ctx.reply(`⚠️ Posterning Telegram identifikatori yaroqsiz ekan. Eski poster IDsi tozalandi.\n🖼 “${c.title}” uchun yangi poster rasmini yuboring:`);
+    }
     note='\n⚠️ Ma’lumotlar saqlandi, lekin katalog kanaliga yuborishda xatolik: '+(error.description||error.message);
   }
   const uploadHint=c.type==='series' ? `📺 Endi birinchi epizodni yarating: /addunit ${(await pool.query('SELECT code FROM contents WHERE id=$1',[contentId])).rows[0].code} episode 1 1. So‘ng /upload orqali video yuklang.` : '📤 Endi /upload bo‘limida kino ro‘yxatda ko‘rinadi.';
