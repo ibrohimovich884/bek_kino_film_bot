@@ -1041,8 +1041,8 @@ async function showUploadContents(ctx,page=0) {
 async function showMissingPosterList(ctx,page=0) {
   const pageSize=20,offset=Math.max(0,page)*pageSize;
   const [items,total]=await Promise.all([
-    pool.query("SELECT id,title,code,type,poster_file_id FROM contents WHERE status='draft' OR poster_file_id IS NULL OR year IS NULL OR country IS NULL OR age_rating IS NULL OR studio IS NULL OR NOT EXISTS (SELECT 1 FROM content_categories cc WHERE cc.content_id=contents.id) ORDER BY created_at DESC LIMIT $1 OFFSET $2",[pageSize,offset]),
-    pool.query("SELECT COUNT(*)::int AS total FROM contents WHERE status='draft' OR poster_file_id IS NULL OR year IS NULL OR country IS NULL OR age_rating IS NULL OR studio IS NULL OR NOT EXISTS (SELECT 1 FROM content_categories cc WHERE cc.content_id=contents.id)")
+    pool.query("SELECT id,title,code,type,poster_file_id FROM contents WHERE status IN ('draft','active') AND (status='draft' OR poster_file_id IS NULL OR (year IS NULL AND NOT COALESCE((metadata_skipped->>'year')::boolean,FALSE)) OR (country IS NULL AND NOT COALESCE((metadata_skipped->>'country')::boolean,FALSE)) OR (age_rating IS NULL AND NOT COALESCE((metadata_skipped->>'age_rating')::boolean,FALSE)) OR (studio IS NULL AND NOT COALESCE((metadata_skipped->>'studio')::boolean,FALSE)) OR (NOT EXISTS (SELECT 1 FROM content_categories cc WHERE cc.content_id=contents.id) AND NOT COALESCE((metadata_skipped->>'categories')::boolean,FALSE))) ORDER BY created_at DESC LIMIT $1 OFFSET $2",[pageSize,offset]),
+    pool.query("SELECT COUNT(*)::int AS total FROM contents WHERE status IN ('draft','active') AND (status='draft' OR poster_file_id IS NULL OR (year IS NULL AND NOT COALESCE((metadata_skipped->>'year')::boolean,FALSE)) OR (country IS NULL AND NOT COALESCE((metadata_skipped->>'country')::boolean,FALSE)) OR (age_rating IS NULL AND NOT COALESCE((metadata_skipped->>'age_rating')::boolean,FALSE)) OR (studio IS NULL AND NOT COALESCE((metadata_skipped->>'studio')::boolean,FALSE)) OR (NOT EXISTS (SELECT 1 FROM content_categories cc WHERE cc.content_id=contents.id) AND NOT COALESCE((metadata_skipped->>'categories')::boolean,FALSE)))")
   ]);
   const count=total.rows[0].total,pages=Math.max(1,Math.ceil(count/pageSize));
   if(!items.rowCount) return ctx.reply('✅ Poster yoki ma’lumot yetishmayotgan qoralama yo‘q.',Markup.inlineKeyboard([[Markup.button.callback('⬅️ Bo‘limlarga qaytish','missinghome')]]));
@@ -1055,11 +1055,11 @@ async function showMissingPosterList(ctx,page=0) {
   return ctx.reply(`🖼 <b>Poster / ma’lumot yetishmayotganlar</b> · ${page+1}/${pages}\nJami: ${count} ta\n\nKinoni tanlang: poster yuklang, so‘ng mavjud bo‘lmagan ma’lumotlarni to‘ldiring. Tayyor bo‘lgach katalogga chiqariladi.`,{parse_mode:'HTML',...Markup.inlineKeyboard(rows)});
 }
 async function continueMissingCompletion(ctx,contentId) {
-  const r=await pool.query(`SELECT c.id,c.title,c.type,c.poster_file_id,c.year,c.country,c.age_rating,c.studio,
+  const r=await pool.query(`SELECT c.id,c.title,c.type,c.poster_file_id,c.year,c.country,c.age_rating,c.studio,c.metadata_skipped,
     EXISTS(SELECT 1 FROM content_categories cc WHERE cc.content_id=c.id) AS has_categories
     FROM contents c WHERE c.id=$1 AND c.status IN ('draft','active')`,[contentId]);
   if(!r.rowCount) return ctx.reply('Kontent topilmadi.');
-  const c=r.rows[0],s=await adminSession(ctx.from.id),skipped=s?.data?.skipped||[];
+  const c=r.rows[0],s=await adminSession(ctx.from.id),skipped=[...new Set([...Object.keys(c.metadata_skipped||{}),...(s?.data?.skipped||[])])];
   const ask=async(step,prompt)=>{
     await pool.query("UPDATE admin_sessions SET step=$2,data=$3,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,step,JSON.stringify({content_id:contentId,skipped})]);
     return ctx.reply(prompt,Markup.inlineKeyboard([[Markup.button.callback('⏭ O‘tkazib yuborish','missingcomplete:skip')]]));
@@ -1118,7 +1118,7 @@ async function showMissingVersions(ctx,category=null,page=0) {
     const [counts,posterCount]=await Promise.all([Promise.all(Object.entries(filters).map(async ([key,item])=>{
       const r=await pool.query(`${base} SELECT COUNT(*)::int AS n FROM movie_flags WHERE unit_count>0 AND ${item.sql}`);
       return [key,r.rows[0].n,item.label];
-    })),pool.query("SELECT COUNT(*)::int AS n FROM contents WHERE status='draft' OR poster_file_id IS NULL OR year IS NULL OR country IS NULL OR age_rating IS NULL OR studio IS NULL OR NOT EXISTS (SELECT 1 FROM content_categories cc WHERE cc.content_id=contents.id)")]);
+    })),pool.query("SELECT COUNT(*)::int AS n FROM contents WHERE status IN ('draft','active') AND (status='draft' OR poster_file_id IS NULL OR (year IS NULL AND NOT COALESCE((metadata_skipped->>'year')::boolean,FALSE)) OR (country IS NULL AND NOT COALESCE((metadata_skipped->>'country')::boolean,FALSE)) OR (age_rating IS NULL AND NOT COALESCE((metadata_skipped->>'age_rating')::boolean,FALSE)) OR (studio IS NULL AND NOT COALESCE((metadata_skipped->>'studio')::boolean,FALSE)) OR (NOT EXISTS (SELECT 1 FROM content_categories cc WHERE cc.content_id=contents.id) AND NOT COALESCE((metadata_skipped->>'categories')::boolean,FALSE)))")]);
     const countMap=Object.fromEntries(counts.map(([key,n,label])=>[key,{n,label}]));
     return ctx.reply('🎯 <b>Yetishmayotgan qismlar</b>\\nKerakli bo‘limni tanlang:',{parse_mode:'HTML',...Markup.inlineKeyboard([
       [Markup.button.callback(`🖼 Poster / ma’lumot yetishmaydi · ${posterCount.rows[0].n}`,'missingcat:poster:0')],
@@ -1170,6 +1170,7 @@ bot.action('missingcomplete:skip',async ctx=>{
   if(!s || !['missing_year','missing_country','missing_categories','missing_age_rating','missing_studio'].includes(s.step)) return ctx.answerCbQuery('Faol to‘ldirish bosqichi yo‘q.',{show_alert:true});
   const field=s.step.replace('missing_','');
   const skipped=[...new Set([...(s.data.skipped||[]),field])];
+  await pool.query("UPDATE contents SET metadata_skipped=COALESCE(metadata_skipped,'{}'::jsonb) || $2::jsonb,updated_at=NOW() WHERE id=$1",[Number(s.data.content_id),JSON.stringify({[field]:true})]);
   await pool.query('UPDATE admin_sessions SET data=$2,updated_at=NOW() WHERE telegram_user_id=$1',[ctx.from.id,JSON.stringify({...s.data,skipped})]);
   await ctx.answerCbQuery('O‘tkazib yuborildi');
   return continueMissingCompletion(ctx,Number(s.data.content_id));
