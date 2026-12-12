@@ -251,10 +251,14 @@ async function search(ctx,value) {
   let results;
   if (/^\\d{1,8}$/.test(q)) {
     const r=await pool.query(
-      "SELECT id,title,code FROM contents WHERE code=$1 AND status='active' AND EXISTS (SELECT 1 FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id WHERE u.content_id=contents.id AND m.status='available')",
+      "SELECT id,title,code FROM contents WHERE code=$1 AND status='active'",
       [q]
     );
     results=r.rows;
+    if (results.length) {
+      const ready=await pool.query("SELECT EXISTS(SELECT 1 FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id WHERE u.content_id=$1 AND m.status='available') AS ready",[results[0].id]);
+      if (!ready.rows[0]?.ready) return ctx.reply('⏳ Bu kino hali tayyor emas. Video yuklangach katalogda paydo bo‘ladi.',homeKeyboard());
+    }
   } else {
     const pattern='%'+q+'%';
     const r=await pool.query(
