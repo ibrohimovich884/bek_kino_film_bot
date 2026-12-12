@@ -367,7 +367,7 @@ bot.action('admin:commands',async ctx=>{
   if (!isAdmin(ctx)) return ctx.answerCbQuery('Avval /admin orqali kiring.',{show_alert:true});
   await ctx.answerCbQuery();
   return ctx.reply(
-    '🧰 <b>Admin buyruqlari</b>\n/add — kino yoki serial qo‘shish\n/upload — video yuklash\n/missing — yetishmayotgan 720p, o‘zbek tili va 480p/360p bo‘limlari\n/addunit — qism/epizod qo‘shish\n/publish KOD — kanal postini yangilash\n/stats — statistika\n/checkchannels — kanallarni tekshirish\n/setadminpassword — parolni almashtirish\n/cancel — joriy jarayonni bekor qilish\n/logout — admin rejimidan chiqish',
+    '🧰 <b>Admin buyruqlari</b>\n/add — kino yoki serial qo‘shish\n/upload — video yuklash\n/missing — poster, 720p, tillar va 480p/360p yetishmayotgan bo‘limlar\n/addunit — qism/epizod qo‘shish\n/publish KOD — kanal postini yangilash\n/stats — statistika\n/checkchannels — kanallarni tekshirish\n/setadminpassword — parolni almashtirish\n/cancel — joriy jarayonni bekor qilish\n/logout — admin rejimidan chiqish',
     {parse_mode:'HTML',...adminMenuKeyboard()}
   );
 });
