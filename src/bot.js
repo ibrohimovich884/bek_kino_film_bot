@@ -1279,7 +1279,7 @@ bot.action(/^catalogchoice:(update|replace):(\d+)$/,async ctx=>{
 
 bot.command('findtitle',async ctx=>{
   if (!isAdmin(ctx)) return ctx.reply('Bu buyruq faqat admin uchun.');
-  const term=ctx.message.text.split(/\\s+/).slice(1).join(' ').trim();
+  const term=ctx.message.text.split(/\s+/).slice(1).join(' ').trim();
   if (!term) return ctx.reply('Foydalanish: /findtitle kino nomi yoki ruscha/inglizcha nom');
   if (term.length>100) return ctx.reply('Qidiruv matni 100 belgidan oshmasin.');
   const pattern='%'+term+'%';
