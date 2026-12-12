@@ -1,4 +1,21 @@
 function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptionLines }) {
+  async function sendCatalogPhoto(contentId, fileId, options) {
+    try {
+      return await bot.telegram.sendPhoto(config.catalogChannelId, fileId, options);
+    } catch (error) {
+      const message = String(error.description || error.message || '');
+      if (/wrong remote file identifier|wrong padding in the string/i.test(message)) {
+        await pool.query(
+          "UPDATE contents SET poster_file_id=NULL,status='draft',updated_at=NOW() WHERE id=$1",
+          [contentId]
+        );
+        const retryError = new Error('POSTER_FILE_ID_INVALID: Poster identifikatori yaroqsiz. Yangi poster yuboring.');
+        retryError.code = 'POSTER_FILE_ID_INVALID';
+        throw retryError;
+      }
+      throw error;
+    }
+  }
   async function contentByCode(code) {
     const result = await pool.query(
       `SELECT c.*,COALESCE(array_agg(DISTINCT cat.name) FILTER (WHERE cat.name IS NOT NULL),'{}') categories
@@ -65,7 +82,7 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
         ...(botUrl ? { reply_markup: Markup.inlineKeyboard([[Markup.button.url('🤖 Botga o‘tish', botUrl)]]).reply_markup } : {})
       };
       const sent = content.poster_file_id
-        ? await bot.telegram.sendPhoto(config.catalogChannelId, content.poster_file_id, teaserOptions)
+        ? await sendCatalogPhoto(contentId, content.poster_file_id, teaserOptions)
         : await bot.telegram.sendMessage(config.catalogChannelId, teaserText, {
             parse_mode: 'HTML',
             disable_web_page_preview: true,
@@ -119,7 +136,7 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
     }
 
     const sent = content.poster_file_id
-      ? await bot.telegram.sendPhoto(config.catalogChannelId,content.poster_file_id,{caption,parse_mode:'HTML',protect_content:true})
+      ? await sendCatalogPhoto(contentId, content.poster_file_id, {caption,parse_mode:'HTML',protect_content:true})
       : await bot.telegram.sendMessage(config.catalogChannelId,caption,{parse_mode:'HTML',disable_web_page_preview:true,
           ...(botUrl ? {reply_markup:Markup.inlineKeyboard([[Markup.button.url('🤖 Botga o‘tish',`${botUrl}?start=${encodeURIComponent(content.code)}`)]]).reply_markup} : {})});
     await pool.query(
