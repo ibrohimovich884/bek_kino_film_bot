@@ -878,13 +878,13 @@ bot.command('confirm',async ctx=>{
   if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
   const s=await adminSession(ctx.from.id);
   if (!s || s.step!=='confirm') return ctx.reply('Tasdiqlanadigan qoralama yo‘q.');
-  const d=s.data, client=await pool.connect();
+  const d=s.data,readyToPublish=Boolean(d.poster_file_id && d.year && d.country && (d.categories||[]).length && d.age_rating && d.studio),client=await pool.connect();
   try {
     await client.query('BEGIN');
     const id=await uniqueContentId(client);
     await client.query(
       'INSERT INTO contents (id,code,type,title,original_title,poster_file_id,year,country,age_rating,duration_minutes,studio,status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
-      [id,d.code,d.type,d.title,d.original_title || null,d.poster_file_id || null,d.year,d.country || null,d.age_rating || null,d.duration_minutes || null,d.studio || null,d.poster_file_id ? 'active' : 'draft']
+      [id,d.code,d.type,d.title,d.original_title || null,d.poster_file_id || null,d.year,d.country || null,d.age_rating || null,d.duration_minutes || null,d.studio || null,readyToPublish ? 'active' : 'draft']
     );
     for (const alias of (d.aliases || [])) {
       await client.query('INSERT INTO content_aliases (content_id,alias,language) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING',[id,alias,/[А-Яа-яЁё]/.test(alias)?'ru':'other']);
@@ -904,11 +904,11 @@ bot.command('confirm',async ctx=>{
     await client.query('DELETE FROM admin_sessions WHERE telegram_user_id=$1',[ctx.from.id]);
     await client.query('COMMIT');
     const nextStep = d.type==='movie'
-      ? (d.poster_file_id ? `Video qo‘shish uchun /upload buyrug‘ini yuboring.` : `Avval /missing bo‘limida poster va qolgan ma’lumotlarni to‘ldiring; keyin video yuklash ro‘yxatida paydo bo‘ladi.`)
+      ? (readyToPublish ? `Video qo‘shish uchun /upload buyrug‘ini yuboring.` : `Avval /missing bo‘limida poster va qolgan ma’lumotlarni to‘ldiring; keyin video yuklash ro‘yxatida paydo bo‘ladi.`)
       : `Avval epizod qo‘shing: /addunit ${d.code} episode 1 1, keyin /upload yuboring.`;
     let catalogMessage = '';
-    if (!d.poster_file_id) {
-      catalogMessage = '\\n🖼 Poster yo‘q: kontent qoralama sifatida saqlandi, katalogga hozircha chiqarilmadi.';
+    if (!readyToPublish) {
+      catalogMessage = '\\n🖼 Poster yoki ma’lumot yetishmaydi: kontent qoralama sifatida saqlandi, /missing bo‘limidan to‘ldiring.';
     } else {
       try {
         const result = await publishCatalog(id);
