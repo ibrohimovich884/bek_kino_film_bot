@@ -5,8 +5,7 @@ function detectVideoQuality(message, file) {
 
   // Use the shorter dimension so portrait and landscape videos are treated consistently.
   const resolution = Math.min(width, height);
-  const quality = resolution <= 299 ? 240
-    : resolution <= 419 ? 360
+  const quality = resolution <= 419 ? 360
     : resolution <= 599 ? 480
     : resolution <= 800 ? 720
     : 1080;
