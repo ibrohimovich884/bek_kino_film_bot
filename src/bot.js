@@ -1549,7 +1549,7 @@ async function sendStats(ctx) {
     '🎞 <b>Barcha yuklangan videolar:</b> '+q[0].rows[0].n+' ta\n'+
     '🎬 <b>Kinolar soni:</b> '+q[1].rows[0].n+' ta\n'+
     '📺 Seriallar soni: '+q[2].rows[0].n+' ta\n'+
-    '✅ To‘liq video yuklangan kontentlar: '+q[9].rows[0].n+' ta\n'
+    '✅ Talabga mos to‘liq yuklangan kinolar: '+q[9].rows[0].n+' ta\n'
     +'⏳ Yuklanmagan / xatoli video variantlari: '+q[3].rows[0].n+' ta\n\n'+
     '👥 Bazadagi foydalanuvchilar: '+q[4].rows[0].n+'\n'+
     '🆕 /start bosgan noyob odamlar: '+q[5].rows[0].n+'\n'+
@@ -1598,7 +1598,7 @@ async function showCompleteUploads(ctx,page=0) {
     await ctx.answerCbQuery();
     return ctx.reply('📋 Hozircha barcha talablarga javob beradigan to‘liq yuklangan kino yo‘q.',Markup.inlineKeyboard([[Markup.button.callback('🔄 Statistikaga qaytish','admin:stats')],[Markup.button.callback('⬅️ Admin menyusi','admin:commands')]]));
   }
-  const lines=items.rows.map((x,i)=>(offset+i+1)+'. '+(x.type==='series'?'📺 ':'🎬 ')+escapeHtml(x.title)+' · <code>'+escapeHtml(x.code)+'</code>\n   📂 '+x.unit_count+' qism · 🎞 '+x.video_count+' ta video').join('\n\n');
+  const lines=items.rows.map((x,i)=>(offset+i+1)+'. '+'🎬 '+escapeHtml(x.title)+' · <code>'+escapeHtml(x.code)+'</code>\n   📂 '+x.unit_count+' qism · 🎞 '+x.video_count+' ta video').join('\n\n');
   const nav=[];
   if(page>0) nav.push(Markup.button.callback('⬅️ Oldingi',`stats:complete:${page-1}`));
   if((page+1)*pageSize<count) nav.push(Markup.button.callback('Keyingi ➡️',`stats:complete:${page+1}`));
