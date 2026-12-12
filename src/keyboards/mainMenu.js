@@ -31,7 +31,7 @@ function adminMenuKeyboard() {
       Markup.button.callback('📊 Statistika', 'admin:stats'),
       Markup.button.callback('🧰 Buyruqlar', 'admin:commands')
     ],
-    [Markup.button.callback('🎯 Yetishmayotgan versiyalar', 'admin:missing')],
+    [Markup.button.callback('🎯 Yetishmayotgan qismlar', 'admin:missing')],
     [Markup.button.callback('🚪 Admin rejimidan chiqish', 'admin:logout')]
   ]);
 }
