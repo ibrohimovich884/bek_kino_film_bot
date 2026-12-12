@@ -1241,7 +1241,8 @@ bot.action(/^uploadunit:(\d+)$/,async ctx=>{
   if (!valid.rowCount) return ctx.reply('Qism/epizod topilmadi.');
   if (s.data.language) {
     await pool.query("UPDATE admin_sessions SET step='upload_video',data=data || $2::jsonb,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify({unit_id:unitId})]);
-    return ctx.reply('🇺🇿 Til avtomatik tanlandi: O‘zbekcha. Endi videoni yuboring; sifatini bot aniqlaydi.');
+    const languageLabel={Uzbek:'O‘zbekcha',English:'Inglizcha',Russian:'Ruscha',Turkish:'Turkcha'}[s.data.language] || s.data.language;
+    return ctx.reply(`🌐 Til avtomatik tanlandi: ${languageLabel}. Endi videoni yuboring; sifatini bot aniqlaydi.`);
   }
   await pool.query("UPDATE admin_sessions SET step='upload_language',data=data || $2::jsonb,updated_at=NOW() WHERE telegram_user_id=$1",
     [ctx.from.id,JSON.stringify({unit_id:unitId})]);
