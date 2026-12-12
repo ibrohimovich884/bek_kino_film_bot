@@ -641,13 +641,15 @@ bot.action(/^addtype:(movie|series)$/,async ctx=>{
   await ctx.answerCbQuery();
   await pool.query("UPDATE admin_sessions SET step='title',data=data || $2::jsonb,updated_at=NOW() WHERE telegram_user_id=$1",
     [ctx.from.id,JSON.stringify({type:ctx.match[1]})]);
-  return ctx.reply('Kontent nomini yuboring:');
+  return ctx.reply('Kontentning o‘zbekcha nomini yuboring. Bu nom katalogda ko‘rinadi:');
 });
-bot.action(/^addskip:(poster|year|country|categories|age_rating|studio)$/,async ctx=>{
+bot.action(/^addskip:(original_title|aliases|poster|year|country|categories|age_rating|studio)$/,async ctx=>{
   if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
   if (ctx.match[1]==='poster') return ctx.answerCbQuery('Poster majburiy. Avval poster rasmini yuboring.',{show_alert:true});
   await ctx.answerCbQuery();
   const transitions={
+    original_title:['original_title','aliases','Muqobil nomlarni vergul bilan yuboring (ruscha, inglizcha va boshqalar) yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:aliases')]])],
+    aliases:['aliases','poster','🖼 Poster rasmini yuboring. Bu majburiy.',null],
     year:['year','country','Kino qaysi davlat(lar)da ishlangan? Davlat nomini yuboring. Bir nechta bo‘lsa vergul bilan ajrating (masalan: AQSH, Buyuk Britaniya) yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:country')]])],
     country:['country','categories','Kategoriyalarni vergul bilan yuboring (masalan: Jangari, Drama) yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:categories')]])],
     categories:['categories','age_rating','Yosh chegarasini tanlang yoki o‘zingiz yozing:',Markup.inlineKeyboard([['0+','6+','7+'].map(v=>Markup.button.callback(v,'addage:'+encodeURIComponent(v))),['9+','10+','12+'].map(v=>Markup.button.callback(v,'addage:'+encodeURIComponent(v))),['13+','16+','18+'].map(v=>Markup.button.callback(v,'addage:'+encodeURIComponent(v))),[Markup.button.callback('✍️ Qo‘lda yozish','addage:custom')],[Markup.button.callback('⏭ Davom etish','addskip:age_rating')]])],
@@ -729,6 +731,18 @@ bot.on('text',async(ctx,next)=>{
       const value=ctx.message.text.trim(), d={...s.data};
       if (s.step==='title') {
         d.title=value;
+        await pool.query("UPDATE admin_sessions SET step='original_title',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
+        return ctx.reply('🌐 Filmning asl nomini yuboring (masalan: Home Alone) yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:original_title')]]));
+      }
+      if (s.step==='original_title') {
+        d.original_title=value;
+        await pool.query("UPDATE admin_sessions SET step='aliases',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
+        return ctx.reply('🔎 Qo‘shimcha qidiruv nomlarini vergul bilan yuboring (masalan: Один дома, Uyda yolg‘iz 1) yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:aliases')]]));
+      }
+      if (s.step==='aliases') {
+        const aliases=[...new Set(value.split(/[\\n,;]/).map(x=>x.trim()).filter(Boolean))];
+        if (aliases.some(x=>x.length>250)) return ctx.reply('Har bir muqobil nom 250 belgidan oshmasin.');
+        d.aliases=aliases;
         await pool.query("UPDATE admin_sessions SET step='poster',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
         return ctx.reply('🖼 Poster rasmini yuboring. Bu majburiy.');
       }
@@ -769,7 +783,7 @@ bot.on('text',async(ctx,next)=>{
         if (exists.rowCount) return ctx.reply('Bu kod band. Boshqa kod yuboring.');
         d.code=code;
         await pool.query("UPDATE admin_sessions SET step='confirm',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
-        return ctx.reply(`Tekshiring:\nTur: ${d.type}\nNomi: ${d.title}\nYil: ${d.year ?? 'Ko‘rsatilmagan'}\nDavlat: ${d.country || 'Ko‘rsatilmagan'}\nKategoriya: ${d.categories?.join(', ') || 'Ko‘rsatilmagan'}\nYosh chegarasi: ${d.age_rating || 'Ko‘rsatilmagan'}\nDavomiyligi: Video yuklangach avtomatik aniqlanadi\nStudiya: ${d.studio || 'Ko‘rsatilmagan'}\nPoster: ${d.poster_file_id ? 'Yuklangan' : 'Yo‘q'}\nKod: ${d.code}\n\nSaqlash uchun /confirm, bekor qilish uchun /cancel`);
+        return ctx.reply(`Tekshiring:\nTur: ${d.type}\nO‘zbekcha nomi: ${d.title}\nAsl nomi: ${d.original_title || 'Ko‘rsatilmagan'}\nMuqobil nomlar: ${d.aliases?.join(', ') || 'Ko‘rsatilmagan'}\nYil: ${d.year ?? 'Ko‘rsatilmagan'}\nDavlat: ${d.country || 'Ko‘rsatilmagan'}\nKategoriya: ${d.categories?.join(', ') || 'Ko‘rsatilmagan'}\nYosh chegarasi: ${d.age_rating || 'Ko‘rsatilmagan'}\nDavomiyligi: Video yuklangach avtomatik aniqlanadi\nStudiya: ${d.studio || 'Ko‘rsatilmagan'}\nPoster: ${d.poster_file_id ? 'Yuklangan' : 'Yo‘q'}\nKod: ${d.code}\n\nSaqlash uchun /confirm, bekor qilish uchun /cancel`);
       }
       if (s.step==='add_movie_part') {
         const match=value.match(/^(\d{1,3})(?:\s+(.+))?$/);
@@ -818,9 +832,13 @@ bot.command('confirm',async ctx=>{
     await client.query('BEGIN');
     const id=await uniqueContentId(client);
     await client.query(
-      'INSERT INTO contents (id,code,type,title,poster_file_id,year,country,age_rating,duration_minutes,studio) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
-      [id,d.code,d.type,d.title,d.poster_file_id,d.year,d.country || null,d.age_rating || null,d.duration_minutes || null,d.studio || null]
+      'INSERT INTO contents (id,code,type,title,original_title,poster_file_id,year,country,age_rating,duration_minutes,studio) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
+      [id,d.code,d.type,d.title,d.original_title || null,d.poster_file_id,d.year,d.country || null,d.age_rating || null,d.duration_minutes || null,d.studio || null]
     );
+    for (const alias of (d.aliases || [])) {
+      await client.query('INSERT INTO content_aliases (content_id,alias,language) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING',[id,alias,/[А-Яа-яЁё]/.test(alias)?'ru':'other']);
+    }
+    if (d.original_title) await client.query('INSERT INTO content_aliases (content_id,alias,language) VALUES ($1,$2,\'en\') ON CONFLICT DO NOTHING',[id,d.original_title]);
     for (const name of (d.categories || [])) {
       const cat=await client.query(
         `INSERT INTO categories (name,slug) VALUES ($1,$2)
@@ -1258,6 +1276,24 @@ bot.action(/^catalogchoice:(update|replace):(\d+)$/,async ctx=>{
     return ctx.editMessageText('❌ Katalog postini yangilashda xatolik: '+(error.description||error.message));
   }
 });
+
+bot.command('findtitle',async ctx=>{
+  if (!isAdmin(ctx)) return ctx.reply('Bu buyruq faqat admin uchun.');
+  const term=ctx.message.text.split(/\\s+/).slice(1).join(' ').trim();
+  if (!term) return ctx.reply('Foydalanish: /findtitle kino nomi yoki ruscha/inglizcha nom');
+  if (term.length>100) return ctx.reply('Qidiruv matni 100 belgidan oshmasin.');
+  const pattern='%'+term+'%';
+  const r=await pool.query(
+    `SELECT DISTINCT c.id,c.title,c.code
+     FROM contents c LEFT JOIN content_aliases a ON a.content_id=c.id
+     WHERE c.status='active' AND (c.title ILIKE $1 OR c.original_title ILIKE $1 OR a.alias ILIKE $1)
+     ORDER BY c.title LIMIT 20`,[pattern]);
+  if (!r.rowCount) return ctx.reply('Bu nom bo‘yicha kino topilmadi.');
+  return ctx.reply('🔎 Topilgan kinolar:',Markup.inlineKeyboard(r.rows.map(x=>[
+    Markup.button.callback(`🎬 ${x.title} · ${x.code}`,`content:${x.id}`)
+  ])));
+});
+
 bot.command('publish',async ctx=>{
   if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
   const code=(ctx.message.text.split(/\s+/)[1] || '').trim();
