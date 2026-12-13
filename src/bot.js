@@ -367,7 +367,7 @@ bot.action('admin:commands',async ctx=>{
   if (!isAdmin(ctx)) return ctx.answerCbQuery('Avval /admin orqali kiring.',{show_alert:true});
   await ctx.answerCbQuery();
   return ctx.reply(
-    '🧰 <b>Admin buyruqlari</b>\n/add — kino yoki serial qo‘shish\n/upload — video yuklash\n/missing — poster, 720p, tillar va 480p/360p yetishmayotgan bo‘limlar\n/addunit — qism/epizod qo‘shish\n/publish KOD — kanal postini yangilash\n/stats — statistika\n/checkchannels — kanallarni tekshirish\n/setadminpassword — parolni almashtirish\n/cancel — joriy jarayonni bekor qilish\n/logout — admin rejimidan chiqish',
+    '🧰 <b>ADMIN BUYRUQLARI</b>\\n\\n🔐 <b>Kirish va xavfsizlik</b>\\n/admin — admin rejimiga kirish\\n/logout — admin rejimidan chiqish\\n/setadminpassword — admin parolini almashtirish\\n\\n🎬 <b>Kino va video boshqaruvi</b>\\n/add — yangi kino yoki serial yaratish\\n/confirm — kiritilgan kontentni tasdiqlash\\n/addunit KOD part QISM — filmga yangi qism qo‘shish\\n/addunit KOD episode FASL EPIZOD — serialga epizod qo‘shish\\n/upload — video yuklash yoki yangi qismga video biriktirish\\n/findtitle NOM — bazadan kino nomi bo‘yicha qidirish\\n/delete KOD — kontentni arxivlash va katalog postini olib tashlash\\n\\n📢 <b>Katalog va tekshiruv</b>\\n/publish KOD — katalog postini yangilash yoki joylash\\n/checkchannels — kanal huquqlarini tekshirish\\n\\n📊 <b>Nazorat</b>\\n/stats — statistika va to‘liq yuklangan kinolar ro‘yxati\\n/cancel — joriy admin jarayonini bekor qilish\\n\\n📌 <b>Admin bo‘limlari</b>\\nYetishmayotgan qismlar — poster, metadata va video variantlarini to‘ldirish.\\nBuyruqlarni parametr bilan ishlatishda KOD, QISM, FASL va EPIZOD o‘rniga haqiqiy qiymatlarni yozing.'',
     {parse_mode:'HTML',...adminMenuKeyboard()}
   );
 });
@@ -1383,8 +1383,9 @@ async function completeUpload(ctx,session,messageId,bytes,metadata={}) {
 
 📢 Katalogdagi “TEZ KUNDA” postini nima qilamiz?`,
         Markup.inlineKeyboard([
-          [Markup.button.callback('✏️ Eski postni yangilash','catalogchoice:update:'+contentId)],
-          [Markup.button.callback('🔄 Eski postni o‘chirib, yangidan joylash','catalogchoice:replace:'+contentId)]
+          [Markup.button.callback('✏️ Mavjud postni yangilash','catalogchoice:update:'+contentId)],
+          [Markup.button.callback('🔄 Eskisini o‘chirib, yangidan joylash','catalogchoice:replace:'+contentId)],
+          [Markup.button.callback('➕ Eskisini saqlab, yangi post qo‘shish','catalogchoice:add:'+contentId)]
         ]));
     }
     try {
@@ -1431,19 +1432,25 @@ bot.on('video',handleUploadVideo);
 bot.on('document',handleUploadVideo);
 
 
-bot.action(/^catalogchoice:(update|replace):(\d+)$/,async ctx=>{
+bot.action(/^catalogchoice:(update|replace|add):(\d+)$/,async ctx=>{
   if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
   const mode=ctx.match[1],contentId=Number(ctx.match[2]);
   await ctx.answerCbQuery('Katalog post tayyorlanmoqda...');
   try {
-    const result=await publishCatalog(contentId,{replaceExisting:mode==='replace'});
+    const result=await publishCatalog(contentId,{
+      replaceExisting:mode==='replace',
+      keepExisting:mode==='add'
+    });
     if(!result.published) return ctx.editMessageText('⚠️ Katalog post qilinmadi: '+result.reason);
-    return ctx.editMessageText(mode==='replace'
-      ? '✅ Eski “TEZ KUNDA” posti o‘chirildi va kino yangidan joylandi.'
-      : '✅ Katalogdagi mavjud post kino ma’lumotlari bilan yangilandi.');
+    const messages={
+      update:'✅ Katalogdagi mavjud post yangilandi.',
+      replace:'✅ Eski “TEZ KUNDA” posti o‘chirildi va kino yangidan joylandi.',
+      add:'✅ Eski post saqlandi, yangi post alohida joylandi.'
+    };
+    return ctx.editMessageText(messages[mode]);
   } catch(error) {
     console.error('Catalog choice action failed:',error);
-    return ctx.editMessageText('❌ Katalog postini yangilashda xatolik: '+(error.description||error.message));
+    return ctx.editMessageText('❌ Katalog postini joylashda xatolik: '+(error.description||error.message));
   }
 });
 
