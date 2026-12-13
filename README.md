@@ -28,15 +28,29 @@ Bot ishga tushganda `src/database/migrations/` ichidagi versiyalangan SQL migrat
 
 ## Admin buyruqlari
 
-- `/add` — film yoki serial yaratish.
-- `/confirm` — yangi kontentni tasdiqlash.
-- `/addunit CONTENT_CODE part PART_NUMBER` — film qismi qo'shish.
-- `/addunit CONTENT_CODE episode SEASON_NUMBER EPISODE_NUMBER` — serial epizodi qo'shish.
-- `/upload` — kontent, qism, tilni tanlab videoni yuborish; film tanlanganda shu oynadan yangi qism ham qo‘shish mumkin. O‘zbek, rus, ingliz va turk tillari qo‘llab-quvvatlanadi; sifat avtomatik aniqlanadi yoki qo‘lda so‘raladi.
-- `/stats` — admin statistikasi: noyob `/start` foydalanuvchilari, jami `/start` bosishlar, video yuborilgan noyob foydalanuvchilar va eng ko‘p so‘ralgan kinolar.
-- `/cancel` — joriy qo'shish yoki upload jarayonini bekor qilish.
-- `/publish KOD` — katalog kanalidagi kontent postini qo‘lda yangilash.
-- `/checkchannels` — botning kanal huquqlarini tekshirish.
+Buyruqlar bot bilan shaxsiy chatda, avval `/admin` orqali admin rejimiga kirgandan keyin ishlatiladi.
+
+### Kirish va xavfsizlik
+- `/admin` — admin rejimiga kirish.
+- `/logout` — admin rejimidan chiqish.
+- `/setadminpassword` — admin parolini almashtirish.
+
+### Kino va video boshqaruvi
+- `/add` — yangi film yoki serial yaratish.
+- `/confirm` — kiritilgan kontent qoralamasini tasdiqlash.
+- `/addunit KOD part QISM` — filmga yangi qism qo‘shish.
+- `/addunit KOD episode FASL EPIZOD` — serialga epizod qo‘shish.
+- `/upload` — kino/serialni tanlab video yuklash; film tanlanganda yangi qism ham qo‘shish mumkin.
+- `/findtitle NOM` — bazadan kino nomi yoki muqobil nomi orqali qidirish.
+- `/delete KOD` — kontentni foydalanuvchilardan yashirib, katalog postini olib tashlash; arxivdagi videolar saqlanadi.
+
+### Katalog va nazorat
+- `/publish KOD` — katalog postini qo‘lda yangilash yoki joylash.
+- `/checkchannels` — arxiv, katalog va obuna kanallari huquqlarini tekshirish.
+- `/stats` — statistika va to‘liq yuklangan kinolar ro‘yxati.
+- `/cancel` — joriy admin jarayonini bekor qilish.
+
+**Admin menyusidagi “Yetishmayotgan qismlar”** bo‘limi poster, metadata va video variantlarini to‘ldirish uchun. “Buyruqlar” bo‘limida shu ro‘yxat bot ichida ham ko‘rsatiladi.
 
 ## Video arxiviga joylash
 
