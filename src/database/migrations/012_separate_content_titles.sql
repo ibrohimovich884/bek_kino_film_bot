@@ -76,6 +76,3 @@ FROM contents
 WHERE original_title IS NOT NULL AND btrim(original_title)<>''
 ON CONFLICT (content_id, (lower(btrim(alias)))) DO NOTHING;
 
-INSERT INTO schema_migrations (version)
-VALUES ('012_separate_content_titles.sql')
-ON CONFLICT (version) DO NOTHING;
