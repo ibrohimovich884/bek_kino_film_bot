@@ -58,7 +58,8 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
       try { await bot.telegram.deleteMessage(config.catalogChannelId, oldMessageId); }
       catch (error) { console.warn('Old catalog post could not be deleted:', error.description || error.message); }
     }
-    const effectiveOldMessageId = options.replaceExisting ? null : oldMessageId;
+    // keepExisting: avvalgi postga tegmaymiz, yangi post yaratamiz.
+    const effectiveOldMessageId = (options.replaceExisting || options.keepExisting) ? null : oldMessageId;
 
     // Video hali arxivlanmagan: faqat sirli "Tez kunda" e'loni.
     // Kontent nomi, poster va kino kodi kanalga chiqarilmaydi.
