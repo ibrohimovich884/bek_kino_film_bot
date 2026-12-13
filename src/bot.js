@@ -20,7 +20,6 @@ const adminSession = adminSessions.getByTelegramUserId;
 const adminUsers = new Set();
 const pendingAdminAuth = new Set();
 const pendingPasswordChange = new Set();
-const loginFailures = new Map();
 const isAdmin = ctx => ctx.chat?.type === 'private' && adminUsers.has(ctx.from?.id);
 const ADD_PICKERS = {
   country: { title: '🌍 Davlat(lar)ni tanlang', defaults: ['AQSH','Buyuk Britaniya','Rossiya','Janubiy Koreya','Yaponiya','Turkiya','Hindiston','Xitoy','O‘zbekiston'] },
@@ -141,14 +140,21 @@ async function initializeAdminPassword() {
   const existing = await pool.query(
     "SELECT 1 FROM bot_settings WHERE setting_key='admin_password_hash'"
   );
-  if (!existing.rowCount) {
-    const passwordHash = await hashAdminPassword('0000');
-    await pool.query(
-      "INSERT INTO bot_settings (setting_key,setting_value) VALUES ('admin_password_hash',$1) ON CONFLICT (setting_key) DO NOTHING",
-      [passwordHash]
-    );
-    console.log('Default admin password initialized in database (hashed).');
+  if (existing.rowCount) return;
+
+  if (!config.adminPassword) {
+    console.warn('Admin password is not initialized. Set ADMIN_PASSWORD (8–64 characters) in the hosting environment.');
+    return;
   }
+  if (config.adminPassword.length < 8 || config.adminPassword.length > 64) {
+    throw new Error('ADMIN_PASSWORD must be 8–64 characters long.');
+  }
+  const passwordHash = await hashAdminPassword(config.adminPassword);
+  await pool.query(
+    "INSERT INTO bot_settings (setting_key,setting_value) VALUES ('admin_password_hash',$1) ON CONFLICT (setting_key) DO NOTHING",
+    [passwordHash]
+  );
+  console.log('Initial admin password securely initialized in database.');
 }
 
 async function catalogNotFound(ctx) {
@@ -245,32 +251,18 @@ async function showVariants(ctx,unitId,contentId) {
 }
 async function search(ctx,value) {
   const q=String(value || '').trim();
-  if (!q) return ctx.reply('Kino kodi yoki nomini yuboring.');
-  if (q.length>100) return ctx.reply('Qidiruv matni 100 belgidan oshmasin.');
+  if (!/^\d{1,8}$/.test(q)) {
+    return ctx.reply('🔢 Qidiruv faqat 1–8 xonali kino kodi orqali ishlaydi. Kino kodini yuboring.',homeKeyboard());
+  }
 
-  let results;
-  if (/^\d{1,8}$/.test(q)) {
-    const r=await pool.query(
-      "SELECT id,title,code FROM contents WHERE code=$1 AND status='active'",
-      [q]
-    );
-    results=r.rows;
-    if (results.length) {
-      const ready=await pool.query("SELECT EXISTS(SELECT 1 FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id WHERE u.content_id=$1 AND m.status='available') AS ready",[results[0].id]);
-      if (!ready.rows[0]?.ready) return ctx.reply('⏳ Bu kino hali tayyor emas. Video yuklangach katalogda paydo bo‘ladi.',homeKeyboard());
-    }
-  } else {
-    const pattern='%'+q+'%';
-    const r=await pool.query(
-      `SELECT DISTINCT c.id,c.title,c.code
-       FROM contents c LEFT JOIN content_aliases a ON a.content_id=c.id
-       WHERE c.status='active'
-         AND (c.title ILIKE $1 OR c.original_title ILIKE $1 OR a.alias ILIKE $1)
-         AND EXISTS (SELECT 1 FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id WHERE u.content_id=c.id AND m.status='available')
-       ORDER BY c.title LIMIT 20`,
-      [pattern]
-    );
-    results=r.rows;
+  const r=await pool.query(
+    "SELECT id,title,code FROM contents WHERE code=$1 AND status='active'",
+    [q]
+  );
+  const results=r.rows;
+  if (results.length) {
+    const ready=await pool.query("SELECT EXISTS(SELECT 1 FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id WHERE u.content_id=$1 AND m.status='available') AS ready",[results[0].id]);
+    if (!ready.rows[0]?.ready) return ctx.reply('⏳ Bu kino hali tayyor emas. Video yuklangach katalogda paydo bo‘ladi.',homeKeyboard());
   }
 
   await pool.query(
@@ -322,8 +314,12 @@ bot.start(async ctx=>{
 bot.command('admin',async ctx=>{
   if (ctx.chat.type!=='private') return ctx.reply('Xavfsizlik uchun /admin buyrug‘ini bot bilan shaxsiy chatda yuboring.');
   if (isAdmin(ctx)) return ctx.reply('Admin menyusi:',adminMenuKeyboard());
+  const configured=await pool.query("SELECT 1 FROM bot_settings WHERE setting_key='admin_password_hash'");
+  if (!configured.rowCount) {
+    return ctx.reply('🔒 Admin paroli hali sozlanmagan. Hosting sozlamalarida ADMIN_PASSWORD nomli maxfiy o‘zgaruvchini 8–64 belgili parol bilan kiriting va botni qayta ishga tushiring.');
+  }
   pendingAdminAuth.add(ctx.from.id);
-  return ctx.reply('🔐 Admin parolini yuboring (4 xonali raqam):');
+  return ctx.reply('🔐 Admin parolini yuboring (8–64 belgi). Eski 4 xonali parol bo‘lsa, kirgandan keyin uni yangilash talab qilinadi:');
 });
 bot.command('logout',async ctx=>{
   pendingAdminAuth.delete(ctx.from.id);
@@ -335,7 +331,7 @@ bot.command('logout',async ctx=>{
 bot.command('setadminpassword',async ctx=>{
   if (!isAdmin(ctx)) return ctx.reply('Bu buyruq faqat admin uchun. Avval /admin orqali kiring.');
   pendingPasswordChange.add(ctx.from.id);
-  return ctx.reply('Yangi 4 xonali admin parolini yuboring:');
+  return ctx.reply('Yangi admin parolini yuboring (8–64 belgi, harf va raqam aralash bo‘lishi tavsiya etiladi):');
 });
 bot.action('admin:add',async ctx=>{
   if (!isAdmin(ctx)) return ctx.answerCbQuery('Avval /admin orqali kiring.',{show_alert:true});
@@ -380,7 +376,6 @@ bot.action('admin:commands',async ctx=>{
 /addunit KOD part QISM — filmga yangi qism qo‘shish
 /addunit KOD episode FASL EPIZOD — serialga epizod qo‘shish
 /upload — video yuklash yoki yangi qismga video biriktirish
-/findtitle NOM — bazadan kino nomi bo‘yicha qidirish
 /delete KOD — kontentni arxivlash va katalog postini olib tashlash
 
 📢 <b>Katalog va tekshiruv</b>
@@ -449,15 +444,21 @@ bot.action('history:clear',async ctx=>{
   return ctx.editMessageText('🧹 Ko‘rish tarixi tozalandi.');
 });
 bot.action(/^favorite:(\d+)$/,async ctx=>{
-  await ctx.answerCbQuery();
-  if (!(await checkSubscription(ctx))) return;
-  const contentId=Number(ctx.match[1]);
-  const exists=await pool.query('SELECT 1 FROM user_favorites WHERE telegram_user_id=$1 AND content_id=$2',[ctx.from.id,contentId]);
-  if (exists.rowCount) {
-    await pool.query('DELETE FROM user_favorites WHERE telegram_user_id=$1 AND content_id=$2',[ctx.from.id,contentId]);
-    return ctx.answerCbQuery('Sevimlilardan olib tashlandi.');
+  if (!(await checkSubscription(ctx))) {
+    return ctx.answerCbQuery('Avval kanalga obuna bo‘ling.',{show_alert:true});
   }
-  await pool.query('INSERT INTO user_favorites (telegram_user_id,content_id) VALUES ($1,$2) ON CONFLICT DO NOTHING',[ctx.from.id,contentId]);
+  const contentId=Number(ctx.match[1]);
+  const removed=await pool.query(
+    'DELETE FROM user_favorites WHERE telegram_user_id=$1 AND content_id=$2 RETURNING 1',
+    [ctx.from.id,contentId]
+  );
+  if (removed.rowCount) return ctx.answerCbQuery('Sevimlilardan olib tashlandi.');
+
+  const added=await pool.query(
+    'INSERT INTO user_favorites (telegram_user_id,content_id) SELECT $1,$2 WHERE EXISTS (SELECT 1 FROM contents WHERE id=$2) ON CONFLICT DO NOTHING RETURNING 1',
+    [ctx.from.id,contentId]
+  );
+  if (!added.rowCount) return ctx.answerCbQuery('Kino topilmadi yoki allaqachon saqlangan.');
   return ctx.answerCbQuery('❤️ Sevimlilarga qo‘shildi.');
 });
 bot.action('home:help',async ctx=>{
@@ -568,19 +569,23 @@ bot.action(/^unit:(\d+)$/,async ctx=>{
   return showVariants(ctx,Number(ctx.match[1]),unit.rows[0].content_id);
 });
 async function sendRatingPrompt(ctx,contentId) {
-  const [content,summary,mine]=await Promise.all([
-    pool.query("SELECT title FROM contents WHERE id=$1 AND status='active'",[contentId]),
-    pool.query('SELECT ROUND(AVG(rating)::numeric,1) AS average,COUNT(*)::int AS count FROM content_ratings WHERE content_id=$1',[contentId]),
-    pool.query('SELECT rating FROM content_ratings WHERE content_id=$1 AND telegram_user_id=$2',[contentId,ctx.from.id])
-  ]);
-  if (!content.rowCount) return;
-  const avg=summary.rows[0].average;
-  const count=summary.rows[0].count;
+  const result=await pool.query(
+    `SELECT c.title,ROUND(AVG(r.rating)::numeric,1) AS average,
+       COUNT(r.rating)::int AS count,
+       MAX(r.rating) FILTER (WHERE r.telegram_user_id=$2) AS my_rating
+     FROM contents c
+     LEFT JOIN content_ratings r ON r.content_id=c.id
+     WHERE c.id=$1 AND c.status='active'
+     GROUP BY c.id`,
+    [contentId,ctx.from.id]
+  );
+  if (!result.rowCount) return;
+  const {title,average:avg,count,my_rating:myRating}=result.rows[0];
   const text=[
-    `⭐ <b>${escapeHtml(content.rows[0].title)}</b> filmini baholang!`,
+    `⭐ <b>${escapeHtml(title)}</b> filmini baholang!`,
     `BEK reytingi: ${avg===null?'Hali baholanmagan':avg+'/5'} (${count} ta baho)`,
-    mine.rowCount ? `Sizning bahoyingiz: ${mine.rows[0].rating}/5. Uni o‘zgartirishingiz mumkin.` : '1 dan 5 gacha baho tanlang.'
-  ].join('\n');
+    myRating!==null ? `Sizning bahoyingiz: ${myRating}/5. Uni o‘zgartirishingiz mumkin.` : '1 dan 5 gacha baho tanlang.'
+  ].join('\\n');
   return ctx.reply(text,{
     parse_mode:'HTML',
     ...Markup.inlineKeyboard([
@@ -613,28 +618,41 @@ async function sendVariant(ctx,variantId) {
     await ctx.telegram.copyMessage(ctx.chat.id,Number(item.source_chat_id),Number(item.source_message_id),{
       caption,parse_mode:'HTML',protect_content:true
     });
-    await pool.query(
-      `INSERT INTO user_watch_history (telegram_user_id,content_id,view_count,last_viewed_at)
-       VALUES ($1,$2,1,NOW())
-       ON CONFLICT (telegram_user_id,content_id) DO UPDATE SET
-       view_count=user_watch_history.view_count+1,last_viewed_at=NOW()`,
-      [ctx.from.id,item.content_id]
-    );
-    await pool.query(
-      'INSERT INTO content_view_events (content_id,telegram_user_id) VALUES ($1,$2)',
-      [item.content_id,ctx.from.id]
-    );
-    await pool.query(
-      `INSERT INTO content_views (content_id,telegram_user_id,view_count,last_viewed_at)
-       VALUES ($1,$2,1,NOW())
-       ON CONFLICT (content_id,telegram_user_id) DO UPDATE SET
-       view_count=content_views.view_count+1,last_viewed_at=NOW()`,
-      [item.content_id,ctx.from.id]
-    );
-    await sendRatingPrompt(ctx,item.content_id);
   } catch(e) {
     console.error('copyMessage error:',e.message);
-    await ctx.reply('Videoni yuborishda xatolik. Keyinroq urinib ko‘ring.');
+    return ctx.reply('Videoni yuborishda xatolik. Keyinroq urinib ko‘ring.');
+  }
+
+  try {
+    await pool.query(
+      `WITH history AS (
+         INSERT INTO user_watch_history (telegram_user_id,content_id,view_count,last_viewed_at)
+         VALUES ($1,$2,1,NOW())
+         ON CONFLICT (telegram_user_id,content_id) DO UPDATE SET
+           view_count=user_watch_history.view_count+1,last_viewed_at=NOW()
+         RETURNING 1
+       ), event AS (
+         INSERT INTO content_view_events (content_id,telegram_user_id)
+         VALUES ($2,$1) RETURNING 1
+       ), views AS (
+         INSERT INTO content_views (content_id,telegram_user_id,view_count,last_viewed_at)
+         VALUES ($2,$1,1,NOW())
+         ON CONFLICT (content_id,telegram_user_id) DO UPDATE SET
+           view_count=content_views.view_count+1,last_viewed_at=NOW()
+         RETURNING 1
+       )
+       SELECT (SELECT COUNT(*) FROM history) AS history_saved,
+              (SELECT COUNT(*) FROM event) AS event_saved,
+              (SELECT COUNT(*) FROM views) AS views_saved`,
+      [ctx.from.id,item.content_id]
+    );
+  } catch(error) {
+    console.error('Video sent but view statistics could not be saved:',error);
+  }
+  try {
+    await sendRatingPrompt(ctx,item.content_id);
+  } catch(error) {
+    console.error('Video sent but rating prompt failed:',error);
   }
 }
 
@@ -742,38 +760,55 @@ bot.on('text',async(ctx,next)=>{
   if (pendingAdminAuth.has(ctx.from.id)) {
     if (ctx.chat.type!=='private') return ctx.reply('Parolni bot bilan shaxsiy chatda yuboring.');
     if (textValue.startsWith('/')) return next();
-    const failure=loginFailures.get(ctx.from.id) || {count:0,lockedUntil:0};
-    if (Date.now()<failure.lockedUntil) {
-      const seconds=Math.ceil((failure.lockedUntil-Date.now())/1000);
-      return ctx.reply(`🔒 Juda ko‘p xato urinish. ${seconds} soniyadan keyin qayta urinib ko‘ring.`);
+    const lock=await pool.query(
+      'SELECT GREATEST(1,CEIL(EXTRACT(EPOCH FROM (locked_until-NOW())))::int) AS seconds FROM admin_login_attempts WHERE telegram_user_id=$1 AND locked_until>NOW()',
+      [ctx.from.id]
+    );
+    if (lock.rowCount) return ctx.reply(`🔒 Juda ko‘p xato urinish. ${lock.rows[0].seconds} soniyadan keyin qayta urinib ko‘ring.`);
+    if (!(textValue.length>=8 && textValue.length<=64) && !/^\d{4}$/.test(textValue)) {
+      return ctx.reply('Parol 8–64 belgidan iborat bo‘lishi kerak. Eski 4 xonali parol ham faqat bir marta yangilash uchun qabul qilinadi.');
     }
-    if (!/^\d{4}$/.test(textValue)) return ctx.reply('Parol aynan 4 xonali raqam bo‘lishi kerak.');
     const valid=await verifyAdminPassword(textValue);
     if (!valid) {
-      failure.count+=1;
-      if (failure.count>=5) { failure.count=0; failure.lockedUntil=Date.now()+15*60*1000; }
-      loginFailures.set(ctx.from.id,failure);
-      return ctx.reply(failure.lockedUntil>Date.now()
+      const failure=await pool.query(
+        `INSERT INTO admin_login_attempts (telegram_user_id,failed_attempts,updated_at)
+         VALUES ($1,1,NOW())
+         ON CONFLICT (telegram_user_id) DO UPDATE SET
+           failed_attempts=CASE WHEN admin_login_attempts.locked_until IS NOT NULL AND admin_login_attempts.locked_until<=NOW()
+             THEN 1 ELSE admin_login_attempts.failed_attempts+1 END,
+           locked_until=CASE WHEN
+             (CASE WHEN admin_login_attempts.locked_until IS NOT NULL AND admin_login_attempts.locked_until<=NOW()
+               THEN 1 ELSE admin_login_attempts.failed_attempts+1 END)>=5
+             THEN NOW()+INTERVAL '15 minutes' ELSE NULL END,
+           updated_at=NOW()
+         RETURNING failed_attempts,locked_until`,
+        [ctx.from.id]
+      );
+      return ctx.reply(failure.rows[0].locked_until
         ? '⛔ 5 marta xato kiritildi. 15 daqiqaga bloklandingiz.'
         : '❌ Parol noto‘g‘ri. Qayta urinib ko‘ring.');
     }
+    await pool.query('DELETE FROM admin_login_attempts WHERE telegram_user_id=$1',[ctx.from.id]);
     pendingAdminAuth.delete(ctx.from.id);
-    loginFailures.delete(ctx.from.id);
     adminUsers.add(ctx.from.id);
+    if (/^\d{4}$/.test(textValue)) {
+      pendingPasswordChange.add(ctx.from.id);
+      return ctx.reply('⚠️ Eski 4 xonali parol xavfsiz emas. Davom etish uchun yangi 8–64 belgili parol o‘rnating:');
+    }
     return ctx.reply('✅ Admin rejimi yoqildi. Boshqaruv menyusi:',adminMenuKeyboard());
   }
   if (pendingPasswordChange.has(ctx.from.id)) {
     if (ctx.chat.type!=='private') return ctx.reply('Yangi parolni shaxsiy chatda yuboring.');
     if (textValue.startsWith('/')) return next();
     if (!isAdmin(ctx)) { pendingPasswordChange.delete(ctx.from.id); return ctx.reply('Admin sessiyasi tugagan.'); }
-    if (!/^\d{4}$/.test(textValue)) return ctx.reply('Yangi parol aynan 4 xonali raqam bo‘lishi kerak.');
+    if (textValue.length<8 || textValue.length>64) return ctx.reply('Yangi parol 8–64 belgidan iborat bo‘lishi kerak.');
     const passwordHash=await hashAdminPassword(textValue);
     await pool.query(
       "INSERT INTO bot_settings (setting_key,setting_value) VALUES ('admin_password_hash',$1) ON CONFLICT (setting_key) DO UPDATE SET setting_value=EXCLUDED.setting_value,updated_at=NOW()",
       [passwordHash]
     );
     pendingPasswordChange.delete(ctx.from.id);
-    return ctx.reply('✅ Admin paroli yangilandi.');
+    return ctx.reply('✅ Admin paroli yangilandi. Boshqaruv menyusi:',adminMenuKeyboard());
   }
   if (ctx.message.text.startsWith('/')) return next();
   if (isAdmin(ctx)) {
@@ -1482,19 +1517,7 @@ bot.action(/^catalogchoice:(update|replace|add):(\d+)$/,async ctx=>{
 
 bot.command('findtitle',async ctx=>{
   if (!isAdmin(ctx)) return ctx.reply('Bu buyruq faqat admin uchun.');
-  const term=ctx.message.text.split(/\s+/).slice(1).join(' ').trim();
-  if (!term) return ctx.reply('Foydalanish: /findtitle kino nomi yoki ruscha/inglizcha nom');
-  if (term.length>100) return ctx.reply('Qidiruv matni 100 belgidan oshmasin.');
-  const pattern='%'+term+'%';
-  const r=await pool.query(
-    `SELECT DISTINCT c.id,c.title,c.code
-     FROM contents c LEFT JOIN content_aliases a ON a.content_id=c.id
-     WHERE c.status='active' AND (c.title ILIKE $1 OR c.original_title ILIKE $1 OR a.alias ILIKE $1)
-     ORDER BY c.title LIMIT 20`,[pattern]);
-  if (!r.rowCount) return ctx.reply('Bu nom bo‘yicha kino topilmadi.');
-  return ctx.reply('🔎 Topilgan kinolar:',Markup.inlineKeyboard(r.rows.map(x=>[
-    Markup.button.callback(`🎬 ${x.title} · ${x.code}`,`content:${x.id}`)
-  ])));
+  return ctx.reply('Nom bo‘yicha qidiruv o‘chirildi. Kino faqat 1–8 xonali kod orqali topiladi.');
 });
 
 bot.command('publish',async ctx=>{
