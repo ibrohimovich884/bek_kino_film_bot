@@ -96,22 +96,31 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
       return { published: true, updated: false, teaser: true, messageId: sent.message_id };
     }
 
-    const languages = [...new Set(variantsResult.rows.map(item => item.language))].join(', ');
-    const qualities = [...new Set(variantsResult.rows.map(item => item.quality))].join(', ');
+    const languages = [...new Set(variantsResult.rows.map(item => item.language))];
+    const qualities = [...new Set(variantsResult.rows.map(item => item.quality))];
+    const languageFlags = {
+      uzbek: '🇺🇿', uz: '🇺🇿', "o'zbek": '🇺🇿', 'o‘zbek': '🇺🇿', uzbekcha: '🇺🇿',
+      russian: '🇺🇿', ru: '🇺🇿', rus: '🇺🇿', ruscha: '🇺🇿',
+      english: '🇬🇧', en: '🇬🇧', ingliz: '🇬🇧', inglizcha: '🇬🇧',
+      turkish: '🇹🇷', tr: '🇹🇷', turk: '🇹🇷', turkcha: '🇹🇷'
+    };
+    const languageLine = languages.map(language => {
+      const normalized = String(language).trim().toLowerCase();
+      const flag = languageFlags[normalized] || '🌐';
+      return \`\${flag} <b>Tili:</b> \${escapeHtml(language)}\`;
+    }).join('\n');
     const caption = [
-      `🎬 <b>${escapeHtml(content.title)}</b>`,
+      \`🎬 <b>\${escapeHtml(content.title)}\${content.year ? \` (\${content.year})\` : ''}</b>\`,
+      content.country ? \`🌍 <b>Davlat:</b> \${escapeHtml(content.country)}\` : null,
+      content.duration_minutes ? \`⏳ <b>Davomiyligi:</b> \${content.duration_minutes} daqiqa\` : null,
+      content.categories?.length ? \`🎭 <b>Janr:</b> \${content.categories.map(name => escapeHtml(String(name).toLocaleUpperCase())).join(', ')}\` : null,
+      /^\\d+\\s*\\+/.test(String(content.age_rating || '')) && Number(String(content.age_rating).match(/^\\d+/)?.[0]) >= 16
+        ? \`🔞 <b>Yosh chegarasi:</b> \${escapeHtml(content.age_rating)}\` : null,
+      languageLine,
+      qualities.length ? \`🎞 <b>Sifati:</b> \${qualities.map(escapeHtml).join(', ')}\` : null,
       '',
-      content.year ? `📆 <b>Yili:</b> ${content.year}` : null,
-      /^\d+\s*\+/.test(String(content.age_rating || '')) && Number(String(content.age_rating).match(/^\d+/)?.[0]) >= 16
-        ? `🔞 <b>Yosh chegarasi:</b> ${escapeHtml(content.age_rating)}` : null,
-      content.duration_minutes ? `⏳ <b>Davomiyligi:</b> ${content.duration_minutes} daqiqa` : null,
-      content.studio ? `🏢 <b>Studiya:</b> ${escapeHtml(content.studio)}` : null,
-      content.categories?.length ? `🎭 <b>Janr:</b> ${content.categories.map(escapeHtml).join(', ')}` : null,
-      `🌍 <b>Tili:</b> ${languages.split(', ').map(escapeHtml).join(', ')}`,
-      qualities ? `🎞 <b>Sifati:</b> ${qualities.split(', ').map(escapeHtml).join(', ')}` : null,
-      '',
-      `🔑 <b>Kino kodi:</b> <code>${escapeHtml(content.code)}</code>`,
-      botUrl ? `▶️ <a href="${botUrl}?start=${encodeURIComponent(content.code)}">Tomosha qilish</a>` : null
+      \`🔑 <b>Kino kodi:</b> <code>\${escapeHtml(content.code)}</code>\`,
+      botUrl ? \`▶️ <a href="\${botUrl}?start=\${encodeURIComponent(content.code)}">Tomosha qilish</a>\` : null
     ].filter(line => line !== null).join('\n');
 
     if (effectiveOldMessageId) {
