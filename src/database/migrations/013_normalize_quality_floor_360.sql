@@ -21,6 +21,3 @@ SET quality='360p', updated_at=NOW()
 WHERE quality ~ '^[0-9]+p$'
   AND regexp_replace(quality,'p$','')::int < 360;
 
-INSERT INTO schema_migrations(version)
-VALUES ('013_normalize_quality_floor_360.sql')
-ON CONFLICT (version) DO NOTHING;
