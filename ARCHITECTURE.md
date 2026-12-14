@@ -11,7 +11,8 @@ The bot uses a modular-monolith architecture. It remains one deployable Node.js 
 - `src/handlers/contentHandlers.js` — upload workflow and missing-content completion handlers.
 - `src/handlers/catalogHandlers.js` — catalog publish/update commands and callback actions.
 - `src/handlers/adminMenuHandlers.js` — admin menu actions for adding content, upload navigation, stats, help, and logout.
-- `src/services/` — application/domain operations such as catalog publishing, subscription checks, video metadata normalization, and readiness evaluation.
+- `src/services/adminAuthService.js` — salted admin password hashing, verification, and initial password setup.
+- `src/services/` — application/domain operations such as catalog publishing, subscription checks, admin authentication, video metadata normalization, and readiness evaluation.
 - `src/repositories/` — database access patterns for persisted workflows such as admin sessions.
 - `src/keyboards/` — Telegram keyboard construction.
 - `src/utils/` — pure formatting and Telegram-safe text helpers.
