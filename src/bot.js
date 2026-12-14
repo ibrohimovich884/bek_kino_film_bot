@@ -1160,11 +1160,11 @@ async function showMissingVersions(ctx,category=null,page=0) {
   if (category==='poster') return showMissingPosterList(ctx,page);
   const base = `WITH unit_flags AS (
     SELECT u.id,u.content_id,
-      BOOL_OR(m.status='available' AND LOWER(m.language)='uzbek' AND LOWER(m.quality)='720p') AS has_720,
-      BOOL_OR(m.status='available' AND LOWER(m.language)='uzbek') AS has_uzbek,
-      BOOL_OR(m.status='available' AND LOWER(m.language) IN ('english','ingliz','inglizcha')) AS has_english,
-      BOOL_OR(m.status='available' AND LOWER(m.language) IN ('russian','rus','ruscha')) AS has_russian,
-      BOOL_OR(m.status='available' AND LOWER(m.language)='uzbek' AND LOWER(m.quality) IN ('480p','360p')) AS has_lower
+      BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='720p') AS has_720,
+      BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek') AS has_uzbek,
+      BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language)) IN ('english','ingliz','inglizcha')) AS has_english,
+      BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language)) IN ('russian','rus','ruscha')) AS has_russian,
+      BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality)) IN ('480p','360p')) AS has_lower
     FROM content_units u LEFT JOIN media_variants m ON m.content_unit_id=u.id
     WHERE u.unit_type IN ('movie_main','movie_part') GROUP BY u.id,u.content_id
   ), movie_flags AS (
@@ -1211,7 +1211,7 @@ async function showMissingVersions(ctx,category=null,page=0) {
     [Markup.button.callback('⬅️ Bo‘limlarga qaytish','missinghome')],
     [Markup.button.callback('⬅️ Admin menyusi','admin:commands')]
   ]));
-  const rows=items.rows.map(x=>[Markup.button.callback(`🎬 ${x.title} · ${x.code}`,`missingupload:${selected.language}:${x.id}`)]);
+  const rows=items.rows.map(x=>[Markup.button.callback(`🎬 ${x.title} · ${x.code}`,`missingupload:${category}:${x.id}`)]);
   const nav=[];
   if(page>0) nav.push(Markup.button.callback('⬅️ Oldingi',`missingcat:${category}:${page-1}`));
   if((page+1)*pageSize<count) nav.push(Markup.button.callback('Keyingi ➡️',`missingcat:${category}:${page+1}`));
@@ -1244,7 +1244,11 @@ bot.action('missingcomplete:skip',async ctx=>{
   await ctx.answerCbQuery('O‘tkazib yuborildi');
   return continueMissingCompletion(ctx,Number(s.data.content_id));
 });
-bot.action(/^missingupload:(Uzbek|English|Russian):(\d+)$/,async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true}); await ctx.answerCbQuery(); return startUploadForContent(ctx,Number(ctx.match[2]),ctx.match[1]); });
+bot.action(/^missingupload:(720|uzbek|english|russian|lower):(\\d+)$/,async ctx=>{
+  if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
+  await ctx.answerCbQuery();
+  return startUploadForContent(ctx,Number(ctx.match[2]),ctx.match[1]);
+});
 bot.command('upload',async ctx=>{
   if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
   await pool.query(
@@ -1265,16 +1269,44 @@ bot.action('uploadcancel',async ctx=>{
   await pool.query('DELETE FROM admin_sessions WHERE telegram_user_id=$1',[ctx.from.id]);
   return ctx.reply('Upload bekor qilindi.',homeKeyboard());
 });
-async function startUploadForContent(ctx,id,language=null) {
+async function startUploadForContent(ctx,id,missingCategory=null) {
   const c=await pool.query("SELECT id,title FROM contents WHERE id=$1 AND status='active'",[id]);
   if (!c.rowCount) return ctx.reply('Kino topilmadi yoki faol emas.');
-  await pool.query("INSERT INTO admin_sessions (telegram_user_id,step,data) VALUES ($1,'upload_unit',$2) ON CONFLICT (telegram_user_id) DO UPDATE SET step='upload_unit',data=EXCLUDED.data,updated_at=NOW()",[ctx.from.id,JSON.stringify({content_id:id,content_title:c.rows[0].title,...(language?{language}:{})})]);
+  const allowed=['720','uzbek','english','russian','lower'];
+  if (missingCategory && !allowed.includes(missingCategory)) return ctx.reply('Yetishmayotgan bo‘lim topilmadi.');
+  await pool.query(
+    "INSERT INTO admin_sessions (telegram_user_id,step,data) VALUES ($1,'upload_unit',$2) ON CONFLICT (telegram_user_id) DO UPDATE SET step='upload_unit',data=EXCLUDED.data,updated_at=NOW()",
+    [ctx.from.id,JSON.stringify({content_id:id,content_title:c.rows[0].title,...(missingCategory?{missingCategory}:{})})]
+  );
   return showUploadUnits(ctx,id);
 }
 async function showUploadUnits(ctx,contentId) {
   const c=await pool.query("SELECT id,title,type FROM contents WHERE id=$1 AND status='active'",[contentId]);
   if (!c.rowCount) return catalogNotFound(ctx);
-  const u=await pool.query("SELECT id,unit_type,season_number,episode_number,part_number,title FROM content_units WHERE content_id=$1 ORDER BY sort_order,id",[contentId]);
+
+  const session=await adminSession(ctx.from.id);
+  const missingCategory=session?.data?.missingCategory || null;
+  const missingChecks={
+    '720': "NOT EXISTS (SELECT 1 FROM media_variants m WHERE m.content_unit_id=u.id AND m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='720p')",
+    uzbek: "NOT EXISTS (SELECT 1 FROM media_variants m WHERE m.content_unit_id=u.id AND m.status='available' AND LOWER(BTRIM(m.language))='uzbek')",
+    english: "NOT EXISTS (SELECT 1 FROM media_variants m WHERE m.content_unit_id=u.id AND m.status='available' AND LOWER(BTRIM(m.language)) IN ('english','ingliz','inglizcha'))",
+    russian: "NOT EXISTS (SELECT 1 FROM media_variants m WHERE m.content_unit_id=u.id AND m.status='available' AND LOWER(BTRIM(m.language)) IN ('russian','rus','ruscha'))",
+    lower: "NOT EXISTS (SELECT 1 FROM media_variants m WHERE m.content_unit_id=u.id AND m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality)) IN ('480p','360p'))"
+  };
+  if (missingCategory && !missingChecks[missingCategory]) {
+    return ctx.reply('Yetishmayotgan bo‘lim tanlovi yaroqsiz. /missing ni qayta oching.');
+  }
+  const filter=missingCategory ? ' AND '+missingChecks[missingCategory] : '';
+  const u=await pool.query(
+    `SELECT u.id,u.unit_type,u.season_number,u.episode_number,u.part_number,u.title
+     FROM content_units u WHERE u.content_id=$1 ${filter}
+     ORDER BY u.sort_order,u.id`,
+    [contentId]
+  );
+  if (!u.rowCount) {
+    return ctx.reply('✅ Tanlangan til yoki sifat bo‘yicha yetishmayotgan qism qolmagan.',
+      Markup.inlineKeyboard([[Markup.button.callback('⬅️ Yetishmayotgan bo‘limga qaytish',missingCategory ? 'missingcat:'+missingCategory+':0' : 'missinghome')]]));
+  }
   const rows=u.rows.map(x=>{
     const label=x.unit_type==='episode' ? `S${x.season_number} · E${x.episode_number}${x.title?' — '+x.title:''}`
       : x.unit_type==='movie_part' ? `${x.part_number}-qism${x.title?' — '+x.title:''}` : '🎬 Asosiy film';
@@ -1282,7 +1314,8 @@ async function showUploadUnits(ctx,contentId) {
   });
   if (c.rows[0].type==='movie') rows.push([Markup.button.callback('➕ Yangi qism qo‘shish',`uploadaddpart:${contentId}`)]);
   rows.push([Markup.button.callback('❌ Bekor qilish','uploadcancel')]);
-  return ctx.reply('Qism yoki epizodni tanlang:',Markup.inlineKeyboard(rows));
+  const title=missingCategory ? 'Yetishmayotgan qismni tanlang:' : 'Qism yoki epizodni tanlang:';
+  return ctx.reply(title,Markup.inlineKeyboard(rows));
 }
 bot.action(/^uploadcontent:(\d+)$/,async ctx=>{
   if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
@@ -1308,10 +1341,19 @@ bot.action(/^uploadunit:(\d+)$/,async ctx=>{
   const unitId=Number(ctx.match[1]);
   const valid=await pool.query("SELECT id FROM content_units WHERE id=$1 AND content_id=$2",[unitId,s.data.content_id]);
   if (!valid.rowCount) return ctx.reply('Qism/epizod topilmadi.');
-  if (s.data.language) {
-    await pool.query("UPDATE admin_sessions SET step='upload_video',data=data || $2::jsonb,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify({unit_id:unitId})]);
-    const languageLabel={Uzbek:'O‘zbekcha',English:'Inglizcha',Russian:'Ruscha',Turkish:'Turkcha'}[s.data.language] || s.data.language;
-    return ctx.reply(`🌐 Til avtomatik tanlandi: ${languageLabel}. Endi videoni yuboring; sifatini bot aniqlaydi.`);
+  const category=s.data.missingCategory;
+  const categoryLanguage={720:'Uzbek',uzbek:'Uzbek',english:'English',russian:'Russian',lower:'Uzbek'};
+  const language=s.data.language || (category ? categoryLanguage[category] : null);
+  if (language) {
+    const requiredQuality=category==='720' ? '720p' : null;
+    const allowedQualities=category==='lower' ? ['360p','480p'] : null;
+    await pool.query(
+      "UPDATE admin_sessions SET step='upload_video',data=data || $2::jsonb,updated_at=NOW() WHERE telegram_user_id=$1",
+      [ctx.from.id,JSON.stringify({unit_id:unitId,language,requiredQuality,allowedQualities})]
+    );
+    const languageLabel={Uzbek:'O‘zbekcha',English:'Inglizcha',Russian:'Ruscha',Turkish:'Turkcha'}[language] || language;
+    const qualityHint=requiredQuality ? ' Sifat 720p bo‘lishi shart.' : allowedQualities ? ' Sifat 360p yoki 480p bo‘lishi shart.' : '';
+    return ctx.reply(`🌐 Til avtomatik tanlandi: ${languageLabel}.${qualityHint} Endi videoni yuboring; sifatini bot aniqlaydi.`);
   }
   await pool.query("UPDATE admin_sessions SET step='upload_language',data=data || $2::jsonb,updated_at=NOW() WHERE telegram_user_id=$1",
     [ctx.from.id,JSON.stringify({unit_id:unitId})]);
@@ -1333,6 +1375,12 @@ bot.action(/^uploadlang:(Uzbek|Russian|English|Turkish)$/,async ctx=>{
 });
 async function completeUpload(ctx,session,messageId,bytes,metadata={}) {
   const data=session.data;
+  if (data.requiredQuality && data.quality!==data.requiredQuality) {
+    return ctx.reply(`❌ Bu bo‘lim uchun ${data.requiredQuality} kerak. Aniqlangan sifat: ${data.quality || 'noma’lum'}. Videoni kerakli sifatda yuboring yoki sifatni qayta kiriting.`);
+  }
+  if (Array.isArray(data.allowedQualities) && !data.allowedQualities.includes(data.quality)) {
+    return ctx.reply(`❌ Bu bo‘lim uchun faqat ${data.allowedQualities.join(' yoki ')} qabul qilinadi. Aniqlangan sifat: ${data.quality || 'noma’lum'}.`);
+  }
   if (!config.archiveChannelId) return ctx.reply('ARCHIVE_CHANNEL_ID sozlanmagan.');
   const size=Number(bytes || 0);
   const mb=size ? Number((size/1024/1024).toFixed(2)) : null;
@@ -1583,16 +1631,20 @@ async function sendStats(ctx) {
     pool.query(`WITH unit_flags AS (
       SELECT u.id,u.content_id,
         BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='720p') AS has_uzbek_720,
-        BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality)) IN ('480p','360p')) AS has_uzbek_economy,
-        BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language)) IN ('english','ingliz','inglizcha','russian','rus','ruscha','turkish','turk','turkcha')) AS has_other_language
+        BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek') AS has_uzbek,
+        BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language)) IN ('english','ingliz','inglizcha')) AS has_english,
+        BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language)) IN ('russian','rus','ruscha')) AS has_russian,
+        BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality)) IN ('480p','360p')) AS has_lower
       FROM content_units u LEFT JOIN media_variants m ON m.content_unit_id=u.id
       WHERE u.unit_type IN ('movie_main','movie_part')
       GROUP BY u.id,u.content_id
     ), movie_flags AS (
       SELECT c.id,
         BOOL_AND(COALESCE(f.has_uzbek_720,FALSE)
-          AND COALESCE(f.has_uzbek_economy,FALSE)
-          AND COALESCE(f.has_other_language,FALSE)) AS complete
+          AND COALESCE(f.has_uzbek,FALSE)
+          AND COALESCE(f.has_english,FALSE)
+          AND COALESCE(f.has_russian,FALSE)
+          AND COALESCE(f.has_lower,FALSE)) AS complete
       FROM contents c JOIN unit_flags f ON f.content_id=c.id
       WHERE c.status='active' AND c.type='movie'
       GROUP BY c.id
@@ -1628,16 +1680,20 @@ async function showCompleteUploads(ctx,page=0) {
   const cte = `WITH unit_flags AS (
     SELECT u.id,u.content_id,
       BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='720p') AS has_uzbek_720,
-      BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality)) IN ('480p','360p')) AS has_uzbek_economy,
-      BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language)) IN ('english','ingliz','inglizcha','russian','rus','ruscha','turkish','turk','turkcha')) AS has_other_language
+      BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek') AS has_uzbek,
+      BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language)) IN ('english','ingliz','inglizcha')) AS has_english,
+      BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language)) IN ('russian','rus','ruscha')) AS has_russian,
+      BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality)) IN ('480p','360p')) AS has_lower
     FROM content_units u LEFT JOIN media_variants m ON m.content_unit_id=u.id
     WHERE u.unit_type IN ('movie_main','movie_part')
     GROUP BY u.id,u.content_id
   ), movie_flags AS (
     SELECT c.id,c.title,c.code,
       BOOL_AND(COALESCE(f.has_uzbek_720,FALSE)
-        AND COALESCE(f.has_uzbek_economy,FALSE)
-        AND COALESCE(f.has_other_language,FALSE)) AS complete,
+        AND COALESCE(f.has_uzbek,FALSE)
+        AND COALESCE(f.has_english,FALSE)
+        AND COALESCE(f.has_russian,FALSE)
+        AND COALESCE(f.has_lower,FALSE)) AS complete,
       COUNT(f.id)::int AS unit_count
     FROM contents c JOIN unit_flags f ON f.content_id=c.id
     WHERE c.status='active' AND c.type='movie'
