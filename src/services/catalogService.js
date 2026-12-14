@@ -111,6 +111,7 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
     }).join(', ');
     const caption = [
       `🎬 <b>${escapeHtml(content.title)}${content.year ? ` (${content.year})` : ''}</b>`,
+      '',
       content.country ? `🌍 <b>Davlat:</b> ${escapeHtml(content.country)}` : null,
       content.duration_minutes ? `⏳ <b>Davomiyligi:</b> ${content.duration_minutes} daqiqa` : null,
       content.categories?.length ? `🎭 <b>Janr:</b> ${content.categories.map(name => escapeHtml(String(name).toLocaleUpperCase())).join(', ')}` : null,
