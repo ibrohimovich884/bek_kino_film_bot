@@ -1,4 +1,6 @@
 const express = require('express');
+const { checkDatabase } = require('./db');
+const { getReadiness } = require('./services/readiness');
 
 const app = express();
 let ready = false;
@@ -7,17 +9,22 @@ app.get('/', (_req, res) => {
   res.status(200).send('BEK KINO FILM bot is running.');
 });
 
+// Liveness: process is alive, even while dependencies are starting.
 app.get('/health', (_req, res) => {
   res.status(200).json({
-    status: ready ? 'ok' : 'starting',
-    service: 'bek-kino-film-bot'
+    status: 'ok',
+    service: 'bek-kino-film-bot',
+    application: ready ? 'started' : 'starting'
   });
 });
 
-app.get('/ready', (_req, res) => {
-  res.status(ready ? 200 : 503).json({
-    status: ready ? 'ready' : 'not_ready'
+// Readiness: the bot must be started and Neon PostgreSQL must respond.
+app.get('/ready', async (_req, res) => {
+  const result = await getReadiness({
+    appReady: ready,
+    checkDatabase
   });
+  res.status(result.ready ? 200 : 503).json(result);
 });
 
 const port = Number(process.env.PORT) || 3000;
