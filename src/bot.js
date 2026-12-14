@@ -910,7 +910,7 @@ bot.on('text',async(ctx,next)=>{
             return ctx.reply('Bu qism avval qo‘shilgan. Boshqa qism raqamini kiriting.');
           }
           await client.query("INSERT INTO content_units (content_id,unit_type,part_number,title,sort_order) VALUES ($1,'movie_part',$2,$3,$2)",[contentId,partNumber,partTitle]);
-          await client.query("UPDATE admin_sessions SET step='upload_unit',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify({content_id:contentId,content_title:d.content_title})]);
+          await client.query("UPDATE admin_sessions SET step='upload_unit',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify({content_id:contentId,content_title:d.content_title,...(d.missingCategory?{missingCategory:d.missingCategory}:{})})]);
           await client.query('COMMIT');
         } catch(error) {
           await client.query('ROLLBACK');
@@ -1244,7 +1244,7 @@ bot.action('missingcomplete:skip',async ctx=>{
   await ctx.answerCbQuery('O‘tkazib yuborildi');
   return continueMissingCompletion(ctx,Number(s.data.content_id));
 });
-bot.action(/^missingupload:(720|uzbek|english|russian|lower):(\\d+)$/,async ctx=>{
+bot.action(/^missingupload:(720|uzbek|english|russian|lower):(\d+)$/,async ctx=>{
   if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
   await ctx.answerCbQuery();
   return startUploadForContent(ctx,Number(ctx.match[2]),ctx.match[1]);
@@ -1329,8 +1329,9 @@ bot.action(/^uploadaddpart:(\d+)$/,async ctx=>{
   const id=Number(ctx.match[1]);
   const c=await pool.query("SELECT id,title,type FROM contents WHERE id=$1 AND status='active'",[id]);
   if (!c.rowCount || c.rows[0].type!=='movie') return ctx.reply('Film topilmadi yoki yangi qism qo‘shib bo‘lmaydi.');
+  const currentSession=await adminSession(ctx.from.id);
   await pool.query("UPDATE admin_sessions SET step='add_movie_part',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",
-    [ctx.from.id,JSON.stringify({content_id:id,content_title:c.rows[0].title})]);
+    [ctx.from.id,JSON.stringify({content_id:id,content_title:c.rows[0].title,...(currentSession?.data?.missingCategory?{missingCategory:currentSession.data.missingCategory}:{})})]);
   return ctx.reply(`“${c.rows[0].title}” filmi uchun qism raqamini yuboring. Masalan: 2 yoki 2 Davomi`);
 });
 bot.action(/^uploadunit:(\d+)$/,async ctx=>{
