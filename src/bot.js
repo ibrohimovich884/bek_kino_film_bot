@@ -376,6 +376,7 @@ bot.action('admin:commands',async ctx=>{
 /addunit KOD part QISM — filmga yangi qism qo‘shish
 /addunit KOD episode FASL EPIZOD — serialga epizod qo‘shish
 /upload — video yuklash yoki yangi qismga video biriktirish
+/missing — yetishmayotgan poster, ma’lumot, til va sifatlarni ko‘rish hamda to‘ldirish
 /delete KOD — kontentni arxivlash va katalog postini olib tashlash
 
 📢 <b>Katalog va tekshiruv</b>
