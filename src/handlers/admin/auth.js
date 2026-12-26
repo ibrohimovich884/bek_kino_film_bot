@@ -87,7 +87,7 @@ module.exports = function registerAdminAuthHandlers({
       if (lockSeconds !== null) {
         return ctx.reply(`🔒 Juda ko‘p xato urinish. ${lockSeconds} soniyadan keyin qayta urinib ko‘ring.`);
       }
-      if (!(textValue.length >= 8 && textValue.length <= 64) && !/^\\d{4}$/.test(textValue)) {
+      if (!(textValue.length >= 8 && textValue.length <= 64) && !/^[0-9]{4}$/.test(textValue)) {
         return ctx.reply('Parol 8–64 belgidan iborat bo‘lishi kerak. Eski 4 xonali parol ham faqat bir marta yangilash uchun qabul qilinadi.');
       }
 
@@ -102,7 +102,7 @@ module.exports = function registerAdminAuthHandlers({
       await adminAuthRepository.clearFailedLogins(ctx.from.id);
       pendingAdminAuth.delete(ctx.from.id);
       adminUsers.add(ctx.from.id);
-      if (/^\\d{4}$/.test(textValue)) {
+      if (/^[0-9]{4}$/.test(textValue)) {
         pendingPasswordChange.add(ctx.from.id);
         return ctx.reply('⚠️ Eski 4 xonali parol xavfsiz emas. Davom etish uchun yangi 8–64 belgili parol o‘rnating:');
       }
