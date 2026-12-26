@@ -1,16 +1,12 @@
 // Admin katalogi: nashr qilish, kanal diagnostikasi va kontentni arxivlash.
-module.exports = function registerAdminCatalogHandlers({ bot, pool, config, Markup, isAdmin, contentByCode, publishCatalog }) {
+module.exports = function registerAdminCatalogHandlers({ bot, adminCatalogRepository, config, Markup, isAdmin, contentByCode, publishCatalog }) {
 // Admin: kontentni xavfsiz o'chirish (bazada archived holatiga o'tkaziladi).
 bot.command('delete',async ctx=>{
   if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
   const code=(ctx.message.text.split(/\s+/)[1] || '').trim();
   if (!/^\d{1,8}$/.test(code)) return ctx.reply('Foydalanish: /delete KINO_KODI');
-  const result=await pool.query(
-    "SELECT id,title,code,type FROM contents WHERE code=$1 AND status='active'",
-    [code]
-  );
-  if (!result.rowCount) return ctx.reply('Faol kino yoki serial bu kodi bilan topilmadi.');
-  const item=result.rows[0];
+  const item=await adminCatalogRepository.findActiveByCode(code);
+  if (!item) return ctx.reply('Faol kino yoki serial bu kodi bilan topilmadi.');
   return ctx.reply(
     `⚠️ O‘chirishni tasdiqlang:\n\n${item.type==='series'?'📺':'🎬'} ${item.title}\n🔢 Kod: ${item.code}\n\nKontent foydalanuvchilarga ko‘rinmaydi va katalog postidan olib tashlanadi. Shaxsiy arxivdagi video fayllar saqlanadi.`,
     Markup.inlineKeyboard([
@@ -22,15 +18,11 @@ bot.command('delete',async ctx=>{
 bot.action(/^deleteconfirm:(\d+)$/,async ctx=>{
   if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
   await ctx.answerCbQuery();
-  const result=await pool.query(
-    "UPDATE contents SET status='archived',updated_at=NOW() WHERE id=$1 AND status='active' RETURNING id,title,code,public_chat_id,public_message_id",
-    [Number(ctx.match[1])]
-  );
-  if (!result.rowCount) {
+  const item=await adminCatalogRepository.archiveActiveById(Number(ctx.match[1]));
+  if (!item) {
     await ctx.editMessageText('Bu kontent allaqachon o‘chirilgan yoki topilmadi.');
     return;
   }
-  const item=result.rows[0];
   let catalogNote='Katalog posti yo‘q yoki sozlanmagan.';
   const chatId=item.public_chat_id || config.catalogChannelId;
   if (chatId && item.public_message_id) {
