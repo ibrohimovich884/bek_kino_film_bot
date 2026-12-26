@@ -49,47 +49,69 @@ async function showContent(ctx,content,edit=false) {
   if (!content) return ctx.reply('Kontent topilmadi.');
   const ready=await mediaRepository.hasAvailableForContent(content.id);
   if (!ready) return ctx.reply('⏳ Bu kino hali tayyor emas. Video yuklangach katalogda paydo bo‘ladi.');
-  const [units, rating, mine, favorite]=await Promise.all([
+  const [units, rating, mine, favorite, formats]=await Promise.all([
     mediaRepository.listUnitsWithAvailableVariants(content.id),
     ratingRepository.getSummary(content.id),
     ratingRepository.getUserRating(content.id,ctx.from.id),
-    favoriteRepository.exists(content.id,ctx.from.id)
+    favoriteRepository.exists(content.id,ctx.from.id),
+    mediaRepository.listAvailableFormatsByContent(content.id)
   ]);
-  const avg=rating.average;
-  const count=rating.count;
-  const caption=fitCaptionLines([
-    `🎬 <b>${escapeHtml(content.title)}</b>`,
-    content.year ? `📅 ${content.year}` : null,
-    content.country ? `🌍 ${escapeHtml(content.country)}` : null,
-    content.age_rating ? `🔞 Yosh chegarasi: ${escapeHtml(content.age_rating)}` : null,
-    content.duration_minutes ? `⏱ Davomiyligi: ${Math.floor(content.duration_minutes/60) ? Math.floor(content.duration_minutes/60)+' soat ' : ''}${content.duration_minutes%60 ? content.duration_minutes%60+' daqiqa' : ''}`.trim() : null,
-    content.studio ? `🏢 Studiya: ${escapeHtml(content.studio)}` : null,
-    `🏷 ${(content.categories || []).map(escapeHtml).join(', ') || 'Kategoriya yo‘q'}`,
-    `⭐ BEK reytingi: ${avg === null ? 'Hali baholanmagan' : avg+'/5'} (${count} ta baho)`,
-    mine ? `🗳 Sizning bahoyingiz: ${mine.rating}/5` : null,
-    `🔢 Kod: <code>${content.code}</code>`,
-    content.description ? escapeHtml(content.description) : null
-  ],1024);
+
   const availableUnits=units.filter(u=>u.available_count>0);
-  const buttons=availableUnits.map(u=>{
-    const label=u.unit_type==='episode' ? `S${u.season_number} · E${u.episode_number}${u.title ? ' — '+u.title : ''}`
-      : u.unit_type==='movie_part' ? `${u.part_number}-qism${u.title ? ' — '+u.title : ''}`
-      : '▶️ Filmni ko‘rish';
-    return [Markup.button.callback(label,`unit:${u.id}`)];
+  const duration=Number(content.duration_minutes);
+  const durationText=duration>0
+    ? (Math.floor(duration/60)>0 ? Math.floor(duration/60)+' soat ' : '')+(duration%60>0 ? duration%60+' daqiqa' : '')
+    : null;
+  const languages=[...new Set(formats.map(item=>item.language).filter(Boolean))];
+  const qualities=[...new Set(formats.map(item=>item.quality).filter(Boolean))];
+
+  const caption=fitCaptionLines([
+    '🎬 <b>'+escapeHtml(content.title)+(content.year ? ' ('+content.year+')' : '')+'</b>',
+    '',
+    content.country ? '🌍 '+escapeHtml(content.country) : null,
+    content.categories?.length ? '🎭 '+content.categories.map(name=>escapeHtml(String(name).toLocaleUpperCase())).join(' · ') : null,
+    durationText ? '⏱ '+durationText : null,
+    content.age_rating && /^\\s*(16\\+|18\\+)/i.test(String(content.age_rating)) ? '🔞 '+escapeHtml(content.age_rating) : null,
+    languages.length ? '🌐 '+languages.map(escapeHtml).join(', ') : null,
+    qualities.length ? '🎞 '+qualities.map(escapeHtml).join(', ') : null,
+    '',
+    '⭐ Reyting: '+(rating.average===null?'—':rating.average+'/5')+' ('+rating.count+')',
+    '🔢 Kod: <code>'+escapeHtml(content.code)+'</code>'
+  ].filter(line=>line!==null),1024);
+
+  const unitButtons=availableUnits.map(u=>{
+    const label=u.unit_type==='episode'
+      ? 'S'+u.season_number+' · E'+u.episode_number+(u.title ? ' — '+u.title : '')
+      : u.unit_type==='movie_part'
+        ? u.part_number+'-qism'+(u.title ? ' — '+u.title : '')
+        : '▶️ Filmni ko‘rish';
+    return [Markup.button.callback(label,'unit:'+u.id)];
   });
-  const ratingRows=[
-    [1,2,3,4,5].map(n=>Markup.button.callback(`⭐${n}`,`rate:${content.id}:${n}`))
-  ];
   const keyboard=Markup.inlineKeyboard([
-    ...(buttons.length ? buttons : [[Markup.button.callback('Video hali qo‘shilmagan','noop')]]),
-    ...ratingRows,
-    [Markup.button.callback(favorite ? '💔 Sevimlilardan olib tashlash' : '❤️ Sevimlilarga qo‘shish',`favorite:${content.id}`)],
+    ...(unitButtons.length ? unitButtons : [[Markup.button.callback('Video hali qo‘shilmagan','noop')]]),
+    [[1,2,3,4,5].map(n=>Markup.button.callback('⭐'+n,'rate:'+content.id+':'+n))],
+    [Markup.button.callback(favorite ? '💔 Sevimlilardan olib tashlash' : '❤️ Sevimlilarga qo‘shish','favorite:'+content.id)],
     [Markup.button.callback('🏠 Bosh menyu','home')]
   ]);
-  const options={parse_mode:'HTML',...keyboard};
-  return edit ? ctx.editMessageText(caption,options) : ctx.reply(caption,options);
-}
 
+  if (content.poster_file_id) {
+    if (edit) {
+      try {
+        return await ctx.editMessageMedia(
+          { type:'photo', media:content.poster_file_id, caption, parse_mode:'HTML' },
+          keyboard
+        );
+      } catch (error) {
+        console.warn('Posterli kontent kartasini tahrirlab bo‘lmadi:',error.description||error.message);
+      }
+    }
+    return ctx.replyWithPhoto(content.poster_file_id,{caption,parse_mode:'HTML',...keyboard});
+  }
+
+  return edit
+    ? ctx.editMessageText(caption,{parse_mode:'HTML',...keyboard})
+    : ctx.reply(caption,{parse_mode:'HTML',...keyboard});
+}
 async function showVariants(ctx,unitId,contentId) {
   const variants=await mediaRepository.listAvailableByUnit(unitId);
   if (!variants.length) return ctx.reply('Bu qism/epizod uchun video varianti yo‘q.',Markup.inlineKeyboard([[Markup.button.callback('⬅️ Kontentga qaytish',`content:${contentId}`)],[Markup.button.callback('🏠 Bosh menyu','home')]]));
