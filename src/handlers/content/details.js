@@ -1,12 +1,12 @@
 // Kontent kartasi, kategoriya natijalari, qismlar va epizodlar.
 module.exports = function registerContentDetailsHandlers({ bot, pool, checkSubscription, Markup, search, catalogNotFound, showVariants }) {
-  bot.action(/^content:(\\d+)$/,async ctx=>{
+  bot.action(/^content:(\d+)$/,async ctx=>{
     await ctx.answerCbQuery(); if (!(await checkSubscription(ctx))) return;
     const r=await pool.query('SELECT code FROM contents WHERE id=$1',[ctx.match[1]]);
     if (!r.rowCount) return catalogNotFound(ctx);
     return search(ctx,r.rows[0].code);
   });
-  bot.action(/^category:(\\d+)$/,async ctx=>{
+  bot.action(/^category:(\d+)$/,async ctx=>{
     await ctx.answerCbQuery(); if (!(await checkSubscription(ctx))) return;
     const r=await pool.query(
       `SELECT c.id,c.title,c.code FROM contents c JOIN content_categories cc ON cc.content_id=c.id
@@ -18,7 +18,7 @@ module.exports = function registerContentDetailsHandlers({ bot, pool, checkSubsc
       [Markup.button.callback('🏠 Bosh menyu','home')]
     ]));
   });
-  bot.action(/^unit:(\\d+)$/,async ctx=>{
+  bot.action(/^unit:(\d+)$/,async ctx=>{
     await ctx.answerCbQuery(); if (!(await checkSubscription(ctx))) return;
     const unit=await pool.query("SELECT u.content_id FROM content_units u JOIN contents c ON c.id=u.content_id WHERE u.id=$1 AND c.status='active'",[ctx.match[1]]);
     if (!unit.rowCount) return catalogNotFound(ctx);
