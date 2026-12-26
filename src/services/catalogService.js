@@ -28,6 +28,10 @@ function createCatalogService({ contentRepository, mediaRepository, config, bot,
       return { published: false, reason: 'Poster hali qo‘shilmagan. Avval /missing bo‘limida poster va ma’lumotlarni to‘ldiring.' };
     }
 
+    if (options.auto && content.catalog_frozen) {
+      return { published: false, reason: 'Bu kino uchun avtomatik yangilash o‘chirilgan. Kerak bo‘lsa /publish KOD yuboring.' };
+    }
+
     const variants = await mediaRepository.listAvailableFormatsByContent(contentId);
 
     const username = config.botUsername || bot.botInfo?.username || '';

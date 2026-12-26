@@ -63,7 +63,7 @@ async function startUploadForContent(ctx,id,missingCategory=null) {
   );
   return showUploadUnits(ctx,id);
 }
-async function showUploadUnits(ctx,contentId) {
+async function showUploadUnits(ctx,contentId,page=0) {
   const c=await pool.query("SELECT id,title,type FROM contents WHERE id=$1 AND status='active'",[contentId]);
   if (!c.rowCount) return catalogNotFound(ctx);
 
@@ -90,17 +90,31 @@ async function showUploadUnits(ctx,contentId) {
     return ctx.reply('✅ Tanlangan til yoki sifat bo‘yicha yetishmayotgan qism qolmagan.',
       Markup.inlineKeyboard([[Markup.button.callback('⬅️ Yetishmayotgan bo‘limga qaytish',missingCategory ? 'missingcat:'+missingCategory+':0' : 'missinghome')]]));
   }
-  const rows=u.rows.map(x=>{
+  const pageSize=40;
+  const pages=Math.max(1,Math.ceil(u.rows.length/pageSize));
+  const current=Math.min(Math.max(0,page),pages-1);
+  const rows=u.rows.slice(current*pageSize,(current+1)*pageSize).map(x=>{
     const label=x.unit_type==='episode' ? `S${x.season_number} · E${x.episode_number}${x.title?' — '+x.title:''}`
       : x.unit_type==='movie_part' ? `${x.part_number}-qism${x.title?' — '+x.title:''}` : '🎬 Asosiy film';
     return [Markup.button.callback(label,`uploadunit:${x.id}`)];
   });
+  const nav=[];
+  if (current>0) nav.push(Markup.button.callback('⬅️ Oldingi',`uploadunits:${contentId}:${current-1}`));
+  if (current+1<pages) nav.push(Markup.button.callback('Keyingi ➡️',`uploadunits:${contentId}:${current+1}`));
+  if (nav.length) rows.push(nav);
   if (c.rows[0].type==='movie') rows.push([Markup.button.callback('➕ Yangi qism qo‘shish',`uploadaddpart:${contentId}`)]);
   rows.push([Markup.button.callback('❌ Bekor qilish','uploadcancel')]);
   const title=missingCategory ? 'Yetishmayotgan qismni tanlang:' : 'Qism yoki epizodni tanlang:';
   return ctx.reply(title,Markup.inlineKeyboard(rows));
 }
 
+bot.action(/^uploadunits:(\d+):(\d+)$/,async ctx=>{
+  if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
+  await ctx.answerCbQuery();
+  const s=await adminSession(ctx.from.id);
+  if (!s || s.step!=='upload_unit' || Number(s.data.content_id)!==Number(ctx.match[1])) return ctx.reply('Upload jarayoni topilmadi. /upload ni qayta yuboring.');
+  return showUploadUnits(ctx,Number(ctx.match[1]),Number(ctx.match[2]));
+});
 bot.action(/^uploadcontent:(\d+)$/,async ctx=>{
   if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
   await ctx.answerCbQuery();
@@ -286,7 +300,10 @@ async function completeUpload(ctx,session,messageId,bytes,metadata={}) {
     }
     try {
       const content=await pool.query('SELECT content_id FROM content_units WHERE id=$1',[data.unit_id]);
-      if (content.rowCount) await publishCatalog(content.rows[0].content_id);
+      if (content.rowCount) {
+        const result=await publishCatalog(content.rows[0].content_id,{auto:true});
+        if (result && !result.published) catalogNote='ℹ️ Katalog posti o‘zgartirilmadi: '+result.reason;
+      }
     } catch (catalogError) {
       console.error('Catalog publish after admin upload failed:',catalogError);
       catalogNote='⚠️ Video arxivlandi, ammo katalog kanalini yangilashda xatolik: '+(catalogError.description || catalogError.message);

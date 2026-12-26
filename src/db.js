@@ -5,7 +5,7 @@ const config = require('./config');
 
 const pool = new Pool({
   connectionString: config.databaseUrl,
-  ssl: { rejectUnauthorized: false },
+  ssl: { rejectUnauthorized: true },
   max: 5,
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 10000

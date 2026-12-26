@@ -15,7 +15,11 @@ function createAdminCatalogRepository(pool) {
     return result.rows[0] || null;
   }
 
-  return { findActiveByCode, archiveActiveById };
+  async function setCatalogFrozen(contentId, frozen) {
+    await pool.query('UPDATE contents SET catalog_frozen=$2 WHERE id=$1', [contentId, frozen]);
+  }
+
+  return { findActiveByCode, archiveActiveById, setCatalogFrozen };
 }
 
 module.exports = { createAdminCatalogRepository };

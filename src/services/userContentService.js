@@ -45,7 +45,9 @@ async function sendHome(ctx) {
   });
 }
 
-async function showContent(ctx,content,edit=false) {
+const UNIT_PAGE_SIZE=30;
+
+async function showContent(ctx,content,{page=0,keyboardOnly=false}={}) {
   if (!content) return ctx.reply('Kontent topilmadi.');
   const ready=await mediaRepository.hasAvailableForContent(content.id);
   if (!ready) return ctx.reply('⏳ Bu kino hali tayyor emas. Video yuklangach katalogda paydo bo‘ladi.');
@@ -80,7 +82,9 @@ async function showContent(ctx,content,edit=false) {
     '🔢 Kod: <code>'+escapeHtml(content.code)+'</code>'
   ].filter(line=>line!==null),1024);
 
-  const unitButtons=availableUnits.map(u=>{
+  const pages=Math.max(1,Math.ceil(availableUnits.length/UNIT_PAGE_SIZE));
+  const current=Math.min(Math.max(0,page),pages-1);
+  const unitButtons=availableUnits.slice(current*UNIT_PAGE_SIZE,(current+1)*UNIT_PAGE_SIZE).map(u=>{
     const label=u.unit_type==='episode'
       ? 'S'+u.season_number+' · E'+u.episode_number+(u.title ? ' — '+u.title : '')
       : u.unit_type==='movie_part'
@@ -88,6 +92,10 @@ async function showContent(ctx,content,edit=false) {
         : '▶️ Filmni ko‘rish';
     return [Markup.button.callback(label,'unit:'+u.id)];
   });
+  const nav=[];
+  if (current>0) nav.push(Markup.button.callback('⬅️ Oldingi','units:'+content.id+':'+(current-1)));
+  if (current+1<pages) nav.push(Markup.button.callback('Keyingi ➡️','units:'+content.id+':'+(current+1)));
+  if (nav.length) unitButtons.push(nav);
   const keyboard=Markup.inlineKeyboard([
     ...(unitButtons.length ? unitButtons : [[Markup.button.callback('Video hali qo‘shilmagan','noop')]]),
     [1,2,3,4,5].map(n=>Markup.button.callback('⭐'+n,'rate:'+content.id+':'+n)),
@@ -95,23 +103,13 @@ async function showContent(ctx,content,edit=false) {
     [Markup.button.callback('🏠 Bosh menyu','home')]
   ]);
 
+  // Sahifa almashganda faqat tugmalar yangilanadi.
+  if (keyboardOnly) return ctx.editMessageReplyMarkup(keyboard.reply_markup);
+
   if (content.poster_file_id) {
-    if (edit) {
-      try {
-        return await ctx.editMessageMedia(
-          { type:'photo', media:content.poster_file_id, caption, parse_mode:'HTML' },
-          keyboard
-        );
-      } catch (error) {
-        console.warn('Posterli kontent kartasini tahrirlab bo‘lmadi:',error.description||error.message);
-      }
-    }
     return ctx.replyWithPhoto(content.poster_file_id,{caption,parse_mode:'HTML',...keyboard});
   }
-
-  return edit
-    ? ctx.editMessageText(caption,{parse_mode:'HTML',...keyboard})
-    : ctx.reply(caption,{parse_mode:'HTML',...keyboard});
+  return ctx.reply(caption,{parse_mode:'HTML',...keyboard});
 }
 async function showVariants(ctx,unitId,contentId) {
   const variants=await mediaRepository.listAvailableByUnit(unitId);

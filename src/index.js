@@ -1,7 +1,7 @@
 const server = require('./server');
 const config = require('./config');
 const { pool, initDatabase } = require('./db');
-const { bot, channelDiagnostics, initializeAdminPassword } = require('./bot');
+const { bot, channelDiagnostics, initializeAdminPassword, loadAdminLogins } = require('./bot');
 const { slugify } = require('./utils');
 const { seedDefaultCategories } = require('./database/seed');
 
@@ -36,6 +36,7 @@ async function launchBotWithRetry() {
 async function start() {
   await initDatabase();
   await initializeAdminPassword();
+  await loadAdminLogins();
   await seedDefaultCategories(pool, slugify);
   await launchBotWithRetry();
 }

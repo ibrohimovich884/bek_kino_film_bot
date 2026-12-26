@@ -17,6 +17,7 @@ const { createHistoryRepository } = require('./repositories/historyRepository');
 const { createAdminAuthRepository } = require('./repositories/adminAuthRepository');
 const { createAdminCatalogRepository } = require('./repositories/adminCatalogRepository');
 const { createAdminStatsRepository } = require('./repositories/adminStatsRepository');
+const { createAdminLoginStore } = require('./repositories/adminLoginStore');
 const registerFavoriteHandlers = require('./handlers/user/favorites');
 const registerRatingHandlers = require('./handlers/user/rating');
 const createUserContentService = require('./services/userContentService');
@@ -56,8 +57,8 @@ const userContentService = createUserContentService({
   contentRepository, mediaRepository, userRepository, ratingRepository,
   favoriteRepository, historyRepository
 });
-const { catalogNotFound, touchUser, sendHome, showVariants, search, sendVariant } = userContentService;
-const adminUsers = new Set();
+const { catalogNotFound, touchUser, sendHome, showContent, showVariants, search, sendVariant } = userContentService;
+const adminUsers = createAdminLoginStore(pool);
 const pendingAdminAuth = new Set();
 const pendingPasswordChange = new Set();
 const isAdmin = ctx => ctx.chat?.type === 'private' && adminUsers.has(ctx.from?.id);
@@ -113,7 +114,7 @@ registerStartHandler({ bot, userRepository, checkSubscription, search, sendHome 
 registerUserMenuHandlers({ bot, checkSubscription, subscribed, sendHome, homeKeyboard });
 registerUserProfileHandlers({ bot, userRepository, historyRepository, checkSubscription, Markup, escapeHtml });
 registerCatalogBrowseHandlers({ bot, contentRepository, checkSubscription, Markup, homeKeyboard });
-registerContentDetailsHandlers({ bot, contentRepository, checkSubscription, Markup, search, catalogNotFound, showVariants });
+registerContentDetailsHandlers({ bot, contentRepository, checkSubscription, Markup, search, catalogNotFound, showVariants, showContent });
 registerContentVideoHandlers({ bot, checkSubscription, sendVariant });
 bot.action('noop',ctx=>ctx.answerCbQuery('Bu tugma hozircha faol emas.'));
 
@@ -171,4 +172,5 @@ bot.catch((error,ctx)=>{
   console.error('Bot error:',error);
   if (ctx?.reply) ctx.reply('Xatolik yuz berdi. Keyinroq urinib ko‘ring.').catch(()=>{});
 });
-module.exports = { bot, channelDiagnostics, initializeAdminPassword };
+const loadAdminLogins = () => adminUsers.load();
+module.exports = { bot, channelDiagnostics, initializeAdminPassword, loadAdminLogins };

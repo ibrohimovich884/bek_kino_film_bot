@@ -22,6 +22,7 @@ Node.js + Telegraf + PostgreSQL asosidagi kino/serial Telegram bot.
 - Start Command: `npm start`.
 - Environment: `BOT_TOKEN`, `DATABASE_URL`, `ADMIN_PASSWORD` (birinchi ishga tushirishda) va `ARCHIVE_CHANNEL_ID` majburiy. `CATALOG_CHANNEL_ID`, `CATALOG_URL`, `SUBSCRIPTION_CHANNEL_ID`, `SUBSCRIPTION_URL`, `BOT_USERNAME` ixtiyoriy. `CATALOG_URL` katalog kanalining ochiq havolasi yoki private invite linki; ochiq kanal bo‘lsa username orqali avtomatik aniqlanishi mumkin.
 - Bot HTTP serverni `0.0.0.0` manzilida Render bergan `PORT` orqali ochadi. `/health` — liveness, `/ready` — migratsiyalar va Telegram bot ishga tushganidan keyingi readiness tekshiruvi.
+- Bepul Web Service 15 daqiqa HTTP so‘rov kelmasa uxlaydi va polling to‘xtaydi. Uptime xizmati bilan `/health` manzilini har 10 daqiqada chaqirib turing.
 - Render'da ayni BOT_TOKEN bilan boshqa faol bot nusxasi ishlamasin.
 
 Bot ishga tushganda `src/database/migrations/` ichidagi versiyalangan SQL migratsiyalarni avtomatik bajaradi. Qo‘llangan migratsiyalar `schema_migrations` jadvalida saqlanadi.
@@ -41,7 +42,6 @@ Buyruqlar bot bilan shaxsiy chatda, avval `/admin` orqali admin rejimiga kirgand
 - `/addunit KOD part QISM` — filmga yangi qism qo‘shish.
 - `/addunit KOD episode FASL EPIZOD` — serialga epizod qo‘shish.
 - `/upload` — kino/serialni tanlab video yuklash; film tanlanganda yangi qism ham qo‘shish mumkin.
-- `/findtitle NOM` — bazadan kino nomi yoki muqobil nomi orqali qidirish.
 - `/delete KOD` — kontentni foydalanuvchilardan yashirib, katalog postini olib tashlash; arxivdagi videolar saqlanadi.
 
 ### Katalog va nazorat

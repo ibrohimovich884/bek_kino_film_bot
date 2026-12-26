@@ -56,7 +56,7 @@ module.exports = function registerAdminAuthHandlers({
   bot.command('logout', async ctx => {
     pendingAdminAuth.delete(ctx.from.id);
     pendingPasswordChange.delete(ctx.from.id);
-    adminUsers.delete(ctx.from.id);
+    await adminUsers.delete(ctx.from.id);
     await adminAuthRepository.deleteAdminSession(ctx.from.id);
     return ctx.reply('✅ Admin rejimidan chiqdingiz. Endi oddiy foydalanuvchisiz.', homeKeyboard());
   });
@@ -70,7 +70,7 @@ module.exports = function registerAdminAuthHandlers({
   bot.action('admin:logout', async ctx => {
     if (!isAdmin(ctx)) return ctx.answerCbQuery('Admin sessiyasi faol emas.', { show_alert: true });
     await ctx.answerCbQuery('Admin rejimidan chiqildi');
-    adminUsers.delete(ctx.from.id);
+    await adminUsers.delete(ctx.from.id);
     pendingPasswordChange.delete(ctx.from.id);
     await adminAuthRepository.deleteAdminSession(ctx.from.id);
     return ctx.reply('Admin rejimidan chiqdingiz.', homeKeyboard());
@@ -103,7 +103,7 @@ module.exports = function registerAdminAuthHandlers({
 
       await adminAuthRepository.clearFailedLogins(ctx.from.id);
       pendingAdminAuth.delete(ctx.from.id);
-      adminUsers.add(ctx.from.id);
+      await adminUsers.add(ctx.from.id);
       if (/^[0-9]{4}$/.test(textValue)) {
         pendingPasswordChange.add(ctx.from.id);
         return ctx.reply('⚠️ Eski 4 xonali parol xavfsiz emas. Davom etish uchun yangi 8–64 belgili parol o‘rnating:');
@@ -124,6 +124,7 @@ module.exports = function registerAdminAuthHandlers({
       }
       const passwordHash = await hashAdminPassword(textValue);
       await adminAuthRepository.savePasswordHash(passwordHash);
+      await adminUsers.deleteOthers?.(ctx.from.id);
       pendingPasswordChange.delete(ctx.from.id);
       return ctx.reply('✅ Admin paroli yangilandi. Boshqaruv menyusi:', adminMenuKeyboard());
     }

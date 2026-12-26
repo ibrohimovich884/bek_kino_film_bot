@@ -46,7 +46,7 @@ function createContentRepository(pool) {
     return result.rows[0] || null;
   }
 
-  async function listActiveByCategory(categoryId) {
+  async function listActiveByCategory(categoryId, { limit = 30, offset = 0 } = {}) {
     const result = await pool.query(
       `SELECT c.id,c.title,c.code
        FROM contents c
@@ -57,9 +57,9 @@ function createContentRepository(pool) {
            JOIN content_units u ON u.id=m.content_unit_id
            WHERE u.content_id=c.id AND m.status='available'
          )
-       ORDER BY c.title
-       LIMIT 30`,
-      [categoryId]
+       ORDER BY c.title,c.id
+       LIMIT $2 OFFSET $3`,
+      [categoryId, limit, offset]
     );
     return result.rows;
   }
@@ -129,7 +129,8 @@ function createContentRepository(pool) {
          )
        GROUP BY c.id
        HAVING COUNT(cr.rating)>0
-       ORDER BY AVG(cr.rating) DESC,COUNT(cr.rating) DESC
+       ORDER BY (SUM(cr.rating)+5*(SELECT AVG(rating) FROM content_ratings))/(COUNT(cr.rating)+5) DESC,
+         COUNT(cr.rating) DESC
        LIMIT 10`
     );
     return result.rows;

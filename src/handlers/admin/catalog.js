@@ -50,12 +50,14 @@ bot.action(/^catalogchoice:(update|replace|add|none):(\d+)$/,async ctx=>{
 
   // "Maqola joylamaslik": eski TEZ KUNDA posti ham o‘zgarishsiz qoladi.
   if (mode==='none') {
+    await adminCatalogRepository.setCatalogFrozen(contentId,true);
     await ctx.answerCbQuery('Yangi maqola joylanmaydi');
     return ctx.editMessageText('⏭ Yangi katalog maqolasi joylanmadi. Eski “TEZ KUNDA” posti o‘zgarishsiz qoldi.');
   }
 
   await ctx.answerCbQuery('Katalog post tayyorlanmoqda...');
   try {
+    await adminCatalogRepository.setCatalogFrozen(contentId,false);
     const result=await publishCatalog(contentId,{
       replaceExisting:mode==='replace',
       keepExisting:mode==='add'
@@ -85,6 +87,7 @@ bot.command('publish',async ctx=>{
   const c=await contentByCode(code);
   if (!c) return ctx.reply('Bunday kontent kodi topilmadi.');
   try {
+    await adminCatalogRepository.setCatalogFrozen(c.id,false);
     const result=await publishCatalog(c.id);
     if (result.published) return ctx.reply('✅ Katalog kanalidagi post yangilandi.');
     return ctx.reply('⚠️ Katalog post qilinmadi: '+result.reason);
