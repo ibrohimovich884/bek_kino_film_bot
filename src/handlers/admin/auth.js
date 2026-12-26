@@ -82,6 +82,8 @@ module.exports = function registerAdminAuthHandlers({
     if (pendingAdminAuth.has(ctx.from.id)) {
       if (ctx.chat.type !== 'private') return ctx.reply('Parolni bot bilan shaxsiy chatda yuboring.');
       if (textValue.startsWith('/')) return next();
+      // Parol chat tarixida qolmasin.
+      try { await ctx.deleteMessage(); } catch (_) {}
 
       const lockSeconds = await adminAuthRepository.getActiveLockSeconds(ctx.from.id);
       if (lockSeconds !== null) {
@@ -116,6 +118,7 @@ module.exports = function registerAdminAuthHandlers({
         pendingPasswordChange.delete(ctx.from.id);
         return ctx.reply('Admin sessiyasi tugagan.');
       }
+      try { await ctx.deleteMessage(); } catch (_) {}
       if (textValue.length < 8 || textValue.length > 64) {
         return ctx.reply('Yangi parol 8–64 belgidan iborat bo‘lishi kerak.');
       }

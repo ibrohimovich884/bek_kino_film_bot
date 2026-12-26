@@ -11,6 +11,8 @@ bot.action(/^rate:(\d+):(\d+)$/,async ctx=>{
     ratingRepository.getSummary(contentId)
   ]);
   if (!item) return;
+  // Rasmli kino kartasida matnni tahrirlab bo'lmaydi; yuqoridagi bildirishnoma yetarli.
+  if (ctx.callbackQuery.message?.photo) return;
   const average=summary.average;
   const count=summary.count;
   return ctx.editMessageText(

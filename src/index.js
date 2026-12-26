@@ -12,12 +12,17 @@ async function launchBotWithRetry() {
 
   while (true) {
     try {
-      await bot.launch({ allowedUpdates: ['message', 'callback_query', 'channel_post'] });
-      server.setReady(true);
-      console.log('BEK_KINO_FILM bot ishga tushdi.');
-      console.log('Kanal diagnostikasi:\n' + await channelDiagnostics());
+      // Polling rejimida launch() bot to'xtamaguncha tugamaydi, shuning uchun callback ishlatiladi.
+      await bot.launch({ allowedUpdates: ['message', 'callback_query', 'channel_post'] }, () => {
+        server.setReady(true);
+        console.log('BEK_KINO_FILM bot ishga tushdi.');
+        channelDiagnostics()
+          .then(report => console.log('Kanal diagnostikasi:\n' + report))
+          .catch(error => console.error('Kanal diagnostikasi xatosi:', error.message));
+      });
       return;
     } catch (error) {
+      server.setReady(false);
       console.error(
         `Telegram ulanish xatosi. ${delay / 1000} soniyadan keyin qayta uriniladi:`,
         error.message

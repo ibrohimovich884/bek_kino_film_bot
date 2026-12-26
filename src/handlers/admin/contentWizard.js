@@ -209,16 +209,16 @@ bot.command('confirm',async ctx=>{
       : `Avval epizod qo‘shing: /addunit ${d.code} episode 1 1, keyin /upload yuboring.`;
     let catalogMessage = '';
     if (!readyToPublish) {
-      catalogMessage = '\\n🗃 Kontent bazaga qoralama sifatida saqlandi. Poster yo‘q bo‘lsa /missing → Poster rasmi yetishmaydi; boshqa ma’lumotlar qolgan bo‘lsa /missing → Ma’lumotlar yetishmaydi bo‘limidan to‘ldiring.';
+      catalogMessage = '\n🗃 Kontent bazaga qoralama sifatida saqlandi. Poster yo‘q bo‘lsa /missing → Poster rasmi yetishmaydi; boshqa ma’lumotlar qolgan bo‘lsa /missing → Ma’lumotlar yetishmaydi bo‘limidan to‘ldiring.';
     } else {
       try {
         const result = await publishCatalog(id);
         catalogMessage = result.published
-          ? '\\n✅ Katalog kanaliga post yuborildi.'
-          : `\\n⚠️ Katalog post qilinmadi: ${result.reason}.`;
+          ? '\n✅ Katalog kanaliga post yuborildi.'
+          : `\n⚠️ Katalog post qilinmadi: ${result.reason}.`;
       } catch (publishError) {
         console.error('Catalog publish after confirm failed:', publishError);
-        catalogMessage = `\\n⚠️ Bazaga saqlandi, lekin katalog kanaliga yuborilmadi: ${publishError.description || publishError.message}`;
+        catalogMessage = `\n⚠️ Bazaga saqlandi, lekin katalog kanaliga yuborilmadi: ${publishError.description || publishError.message}`;
       }
     }
     return ctx.reply(`✅ Kontent yaratildi. Kod: ${d.code}${catalogMessage}\n${nextStep}`);

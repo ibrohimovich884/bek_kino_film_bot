@@ -76,7 +76,7 @@ function createCatalogService({ contentRepository, mediaRepository, config, bot,
     const qualities = [...new Set(variants.map(item => item.quality))];
     const languageFlags = {
       uzbek: '🇺🇿', uz: '🇺🇿', "o'zbek": '🇺🇿', 'o‘zbek': '🇺🇿', uzbekcha: '🇺🇿',
-      russian: '🇺🇿', ru: '🇺🇿', rus: '🇺🇿', ruscha: '🇺🇿',
+      russian: '🇷🇺', ru: '🇷🇺', rus: '🇷🇺', ruscha: '🇷🇺',
       english: '🇬🇧', en: '🇬🇧', ingliz: '🇬🇧', inglizcha: '🇬🇧',
       turkish: '🇹🇷', tr: '🇹🇷', turk: '🇹🇷', turkcha: '🇹🇷'
     };

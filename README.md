@@ -9,7 +9,7 @@ Node.js + Telegraf + PostgreSQL asosidagi kino/serial Telegram bot.
 3. `npm install` bajaring.
 4. `.env.example` faylidan `.env` yarating va qiymatlarni kiriting.
 5. Neon PostgreSQL bazasini yarating va `DATABASE_URL` ni sozlang.
-6. `ADMIN_IDS` ichiga o'zingizning Telegram numeric ID'ingizni kiriting (vergul bilan bir nechta admin berish mumkin).
+6. `ADMIN_PASSWORD` ga 8–64 belgili admin parolini kiriting. Botga shaxsiy chatda `/admin` yuborib kirasiz.
 7. Botni arxiv kanaliga administrator qiling (videoni ko‘chirish uchun).
 8. Katalog kanalidan foydalansangiz, botga post yuborish huquqini bering.
 9. Majburiy obuna kanalidan foydalansangiz, botga administrator huquqini bering.
@@ -20,7 +20,7 @@ Node.js + Telegraf + PostgreSQL asosidagi kino/serial Telegram bot.
 - Service type: **Web Service**.
 - Build Command: `npm install`.
 - Start Command: `npm start`.
-- Environment: `BOT_TOKEN`, `DATABASE_URL`, `ADMIN_IDS` va `ARCHIVE_CHANNEL_ID` majburiy. `CATALOG_CHANNEL_ID`, `CATALOG_URL`, `SUBSCRIPTION_CHANNEL_ID`, `SUBSCRIPTION_URL`, `BOT_USERNAME` ixtiyoriy. `CATALOG_URL` katalog kanalining ochiq havolasi yoki private invite linki; ochiq kanal bo‘lsa username orqali avtomatik aniqlanishi mumkin.
+- Environment: `BOT_TOKEN`, `DATABASE_URL`, `ADMIN_PASSWORD` (birinchi ishga tushirishda) va `ARCHIVE_CHANNEL_ID` majburiy. `CATALOG_CHANNEL_ID`, `CATALOG_URL`, `SUBSCRIPTION_CHANNEL_ID`, `SUBSCRIPTION_URL`, `BOT_USERNAME` ixtiyoriy. `CATALOG_URL` katalog kanalining ochiq havolasi yoki private invite linki; ochiq kanal bo‘lsa username orqali avtomatik aniqlanishi mumkin.
 - Bot HTTP serverni `0.0.0.0` manzilida Render bergan `PORT` orqali ochadi. `/health` — liveness, `/ready` — migratsiyalar va Telegram bot ishga tushganidan keyingi readiness tekshiruvi.
 - Render'da ayni BOT_TOKEN bilan boshqa faol bot nusxasi ishlamasin.
 

@@ -21,7 +21,7 @@ async function showMissingPosterList(ctx,category='poster',page=0) {
   if((page+1)*pageSize<count) nav.push(Markup.button.callback('Keyingi ➡️',`missingcat:${category}:${page+1}`));
   if(nav.length) rows.push(nav);
   rows.push([Markup.button.callback('⬅️ Bo‘limlarga qaytish','missinghome')]);
-  return ctx.reply(`📝 <b>${label}</b> · ${page+1}/${pages}\\nJami: ${count} ta\\n\\nKinoni tanlab, yetishmayotgan qismini to‘ldiring.`,{parse_mode:'HTML',...Markup.inlineKeyboard(rows)});
+  return ctx.reply(`📝 <b>${label}</b> · ${page+1}/${pages}\nJami: ${count} ta\n\nKinoni tanlab, yetishmayotgan qismini to‘ldiring.`,{parse_mode:'HTML',...Markup.inlineKeyboard(rows)});
 }
 async function continueMissingCompletion(ctx,contentId) {
   const r=await pool.query(`SELECT c.id,c.title,c.type,c.poster_file_id,c.year,c.country,c.age_rating,c.studio,c.metadata_skipped,
@@ -102,7 +102,7 @@ async function showMissingVersions(ctx,category=null,page=0) {
       pool.query("SELECT COUNT(*)::int AS n FROM contents c WHERE c.status='active' AND c.public_message_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id WHERE u.content_id=c.id AND m.status='available')")
     ]);
     const countMap=Object.fromEntries(counts.map(([key,n,label])=>[key,{n,label}]));
-    return ctx.reply('🎯 <b>Yetishmayotgan qismlar</b>\\nKerakli bo‘limni tanlang:',{parse_mode:'HTML',...Markup.inlineKeyboard([
+    return ctx.reply('🎯 <b>Yetishmayotgan qismlar</b>\nKerakli bo‘limni tanlang:',{parse_mode:'HTML',...Markup.inlineKeyboard([
       [Markup.button.callback(`⏳ Video hali yuklanmagan · ${noVideoCount.rows[0].n}`,'missingcat:novideo:0')],
       [Markup.button.callback(`🖼 Poster rasmi yetishmaydi · ${posterCount.rows[0].n}`,'missingcat:poster:0')],
       [Markup.button.callback(`📝 Ma’lumotlar yetishmaydi · ${metadataCount.rows[0].n}`,'missingcat:metadata:0')],
@@ -129,7 +129,7 @@ async function showMissingVersions(ctx,category=null,page=0) {
     if((page+1)*pageSize<count) nav.push(Markup.button.callback('Keyingi ➡️',`missingcat:novideo:${page+1}`));
     if(nav.length) rows.push(nav);
     rows.push([Markup.button.callback('⬅️ Bo‘limlarga qaytish','missinghome')]);
-    return ctx.reply(`⏳ <b>Video hali yuklanmagan kinolar</b> · ${page+1}/${pages}\\nJami: ${count} ta\\n\\n“TEZ KUNDA” posti bor, ammo arxivda hali birorta video varianti yo‘q. Kinoni tanlab video yuklashni boshlang.`,{parse_mode:'HTML',...Markup.inlineKeyboard(rows)});
+    return ctx.reply(`⏳ <b>Video hali yuklanmagan kinolar</b> · ${page+1}/${pages}\nJami: ${count} ta\n\n“TEZ KUNDA” posti bor, ammo arxivda hali birorta video varianti yo‘q. Kinoni tanlab video yuklashni boshlang.`,{parse_mode:'HTML',...Markup.inlineKeyboard(rows)});
   }
   const selected=filters[category];
   if (!selected) return ctx.reply('Bo‘lim topilmadi.');
@@ -149,7 +149,7 @@ async function showMissingVersions(ctx,category=null,page=0) {
   if((page+1)*pageSize<count) nav.push(Markup.button.callback('Keyingi ➡️',`missingcat:${category}:${page+1}`));
   if(nav.length) rows.push(nav);
   rows.push([Markup.button.callback('⬅️ Bo‘limlarga qaytish','missinghome')],[Markup.button.callback('📤 Barcha kinolar','admin:upload')]);
-  return ctx.reply(`🎯 <b>${selected.label} yetishmayotgan kinolar</b> · ${page+1}/${pages}\\nJami: ${count} ta kino\\n\\nKino nomini bossangiz, shu til uchun video yuklash boshlanadi.`,{parse_mode:'HTML',...Markup.inlineKeyboard(rows)});
+  return ctx.reply(`🎯 <b>${selected.label} yetishmayotgan kinolar</b> · ${page+1}/${pages}\nJami: ${count} ta kino\n\nKino nomini bossangiz, shu til uchun video yuklash boshlanadi.`,{parse_mode:'HTML',...Markup.inlineKeyboard(rows)});
 }
 bot.command('missing',async ctx=>{ if(!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.'); return showMissingVersions(ctx); });
 bot.action('admin:missing',async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Avval /admin orqali kiring.',{show_alert:true}); await ctx.answerCbQuery(); return showMissingVersions(ctx); });
