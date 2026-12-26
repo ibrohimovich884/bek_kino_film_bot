@@ -50,7 +50,7 @@ module.exports = function registerAdminAuthHandlers({
       return ctx.reply('🔒 Admin paroli hali sozlanmagan. Hosting sozlamalarida ADMIN_PASSWORD nomli maxfiy o‘zgaruvchini 8–64 belgili parol bilan kiriting va botni qayta ishga tushiring.');
     }
     pendingAdminAuth.add(ctx.from.id);
-    return ctx.reply('🔐 Admin parolini yuboring (8–64 belgi). Eski 4 xonali parol bo‘lsa, kirgandan keyin uni yangilash talab qilinadi:');
+    return ctx.reply('🔐 Admin parolini yuboring:');
   });
 
   bot.command('logout', async ctx => {
