@@ -1,14 +1,11 @@
-function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptionLines }) {
+function createCatalogService({ contentRepository, mediaRepository, config, bot, Markup, escapeHtml, fitCaptionLines }) {
   async function sendCatalogPhoto(contentId, fileId, options) {
     try {
       return await bot.telegram.sendPhoto(config.catalogChannelId, fileId, options);
     } catch (error) {
       const message = String(error.description || error.message || '');
       if (/wrong remote file identifier|wrong padding in the string/i.test(message)) {
-        await pool.query(
-          "UPDATE contents SET poster_file_id=NULL,status='draft',updated_at=NOW() WHERE id=$1",
-          [contentId]
-        );
+        await contentRepository.markPosterInvalid(contentId);
         const retryError = new Error('POSTER_FILE_ID_INVALID: Poster identifikatori yaroqsiz. Yangi poster yuboring.');
         retryError.code = 'POSTER_FILE_ID_INVALID';
         throw retryError;
@@ -17,14 +14,7 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
     }
   }
   async function contentByCode(code) {
-    const result = await pool.query(
-      `SELECT c.*,COALESCE(array_agg(DISTINCT cat.name) FILTER (WHERE cat.name IS NOT NULL),'{}') categories
-       FROM contents c LEFT JOIN content_categories cc ON cc.content_id=c.id
-       LEFT JOIN categories cat ON cat.id=cc.category_id
-       WHERE c.code=$1 AND c.status='active' GROUP BY c.id`,
-      [code]
-    );
-    return result.rows[0] || null;
+    return contentRepository.findByCode(code);
   }
 
   async function publishCatalog(contentId, options = {}) {
@@ -32,24 +22,13 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
       return { published: false, reason: 'CATALOG_CHANNEL_ID sozlanmagan' };
     }
 
-    const contentResult = await pool.query(
-      `SELECT c.*,COALESCE(array_agg(DISTINCT cat.name) FILTER (WHERE cat.name IS NOT NULL),'{}') categories
-       FROM contents c LEFT JOIN content_categories cc ON cc.content_id=c.id
-       LEFT JOIN categories cat ON cat.id=cc.category_id WHERE c.id=$1 GROUP BY c.id`,
-      [contentId]
-    );
-    const content = contentResult.rows[0];
+    const content = await contentRepository.findPublishableById(contentId);
     if (!content) throw new Error('Kontent bazadan topilmadi.');
     if (content.status==='draft' || !content.poster_file_id) {
       return { published: false, reason: 'Poster hali qo‘shilmagan. Avval /missing bo‘limida poster va ma’lumotlarni to‘ldiring.' };
     }
 
-    const variantsResult = await pool.query(
-      `SELECT DISTINCT language,quality
-       FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id
-       WHERE u.content_id=$1 AND m.status='available' ORDER BY language,quality`,
-      [contentId]
-    );
+    const variants = await mediaRepository.listAvailableFormatsByContent(contentId);
 
     const username = config.botUsername || bot.botInfo?.username || '';
     const botUrl = username ? `https://t.me/${username}` : null;
@@ -63,7 +42,7 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
 
     // Video hali arxivlanmagan: faqat sirli "Tez kunda" e'loni.
     // Kontent nomi, poster va kino kodi kanalga chiqarilmaydi.
-    if (!variantsResult.rowCount) {
+    if (!variants.length) {
       const teaserText = [
         '🚀 <b>TEZ KUNDA!</b>',
         '',
@@ -89,15 +68,12 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
             disable_web_page_preview: true,
             ...(botUrl ? { reply_markup: Markup.inlineKeyboard([[Markup.button.url('🤖 Botga o‘tish', botUrl)]]).reply_markup } : {})
           });
-      await pool.query(
-        'UPDATE contents SET public_chat_id=$1,public_message_id=$2 WHERE id=$3',
-        [sent.chat.id, sent.message_id, contentId]
-      );
+      await contentRepository.updatePublicMessage(contentId,sent.chat.id,sent.message_id);
       return { published: true, updated: false, teaser: true, messageId: sent.message_id };
     }
 
-    const languages = [...new Set(variantsResult.rows.map(item => item.language))];
-    const qualities = [...new Set(variantsResult.rows.map(item => item.quality))];
+    const languages = [...new Set(variants.map(item => item.language))];
+    const qualities = [...new Set(variants.map(item => item.quality))];
     const languageFlags = {
       uzbek: '🇺🇿', uz: '🇺🇿', "o'zbek": '🇺🇿', 'o‘zbek': '🇺🇿', uzbekcha: '🇺🇿',
       russian: '🇺🇿', ru: '🇺🇿', rus: '🇺🇿', ruscha: '🇺🇿',
@@ -150,10 +126,7 @@ function createCatalogService({ pool, config, bot, Markup, escapeHtml, fitCaptio
       ? await sendCatalogPhoto(contentId, content.poster_file_id, {caption,parse_mode:'HTML',protect_content:true})
       : await bot.telegram.sendMessage(config.catalogChannelId,caption,{parse_mode:'HTML',disable_web_page_preview:true,
           ...(botUrl ? {reply_markup:Markup.inlineKeyboard([[Markup.button.url('🤖 Botga o‘tish',`${botUrl}?start=${encodeURIComponent(content.code)}`)]]).reply_markup} : {})});
-    await pool.query(
-      'UPDATE contents SET public_chat_id=$1,public_message_id=$2 WHERE id=$3',
-      [sent.chat.id, sent.message_id, contentId]
-    );
+    await contentRepository.updatePublicMessage(contentId,sent.chat.id,sent.message_id);
     return { published: true, updated: false, teaser: false, messageId: sent.message_id };
   }
 
