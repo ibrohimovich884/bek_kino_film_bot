@@ -40,13 +40,6 @@ const adminUsers = new Set();
 const pendingAdminAuth = new Set();
 const pendingPasswordChange = new Set();
 const isAdmin = ctx => ctx.chat?.type === 'private' && adminUsers.has(ctx.from?.id);
-const adminAuth = registerAdminAuthHandlers({
-  bot, pool, config, homeKeyboard, adminMenuKeyboard, adminUsers,
-  pendingAdminAuth, pendingPasswordChange, isAdmin
-});
-const initializeAdminPassword = adminAuth.initializeAdminPassword;
-const handleAdminAuthText = adminAuth.handleAdminAuthText;
-registerAdminMenuHandlers({ bot, isAdmin, adminMenuKeyboard });
 // Har qanday yangi admin buyrug‘i avvalgi wizardni bekor qiladi.
 // /confirm qoralamani tasdiqlashi kerak, shu sababli u istisno.
 bot.use(async (ctx,next)=>{
@@ -61,6 +54,14 @@ bot.use(async (ctx,next)=>{
   }
   return next();
 });
+
+const adminAuth = registerAdminAuthHandlers({
+  bot, pool, config, homeKeyboard, adminMenuKeyboard, adminUsers,
+  pendingAdminAuth, pendingPasswordChange, isAdmin
+});
+const initializeAdminPassword = adminAuth.initializeAdminPassword;
+const handleAdminAuthText = adminAuth.handleAdminAuthText;
+registerAdminMenuHandlers({ bot, isAdmin, adminMenuKeyboard });
 
 const adminContentWizard = registerAdminContentWizard({
   bot, pool, Markup, adminSession, isAdmin, uniqueContentId, slugify, publishCatalog
