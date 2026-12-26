@@ -15,6 +15,7 @@ const createUserContentService = require('./services/userContentService');
 const registerStartHandler = require('./handlers/user/start');
 const registerUserMenuHandlers = require('./handlers/user/menu');
 const registerCatalogBrowseHandlers = require('./handlers/catalog/browse');
+const handleCatalogSearch = require('./handlers/catalog/search');
 const registerContentDetailsHandlers = require('./handlers/content/details');
 const registerContentVideoHandlers = require('./handlers/content/video');
 
@@ -28,7 +29,7 @@ const adminSession = adminSessions.getByTelegramUserId;
 const userContentService = createUserContentService({
   pool, config, bot, Markup, homeKeyboard, escapeHtml, fitCaptionLines, contentByCode
 });
-const { catalogNotFound, touchUser, sendHome, showContent, showVariants, search, sendRatingPrompt, sendVariant } = userContentService;
+const { catalogNotFound, touchUser, sendHome, showVariants, search, sendVariant } = userContentService;
 registerFavoriteHandlers({ bot, pool, checkSubscription, Markup });
 registerRatingHandlers({ bot, pool, checkSubscription, escapeHtml });
 registerStartHandler({ bot, pool, checkSubscription, search, sendHome });
@@ -524,9 +525,7 @@ bot.on('text',async(ctx,next)=>{
       }
     }
   }
-  await touchUser(ctx);
-  if (!(await checkSubscription(ctx))) return;
-  return search(ctx,ctx.message.text);
+  return handleCatalogSearch(ctx,{ touchUser, checkSubscription, search });
 });
 bot.command('confirm',async ctx=>{
   if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
