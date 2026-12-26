@@ -18,6 +18,7 @@ const handleCatalogSearch = require('./handlers/catalog/search');
 const registerContentDetailsHandlers = require('./handlers/content/details');
 const registerContentVideoHandlers = require('./handlers/content/video');
 const registerAdminAuthHandlers = require('./handlers/admin/auth');
+const registerAdminMenuHandlers = require('./handlers/admin/menu');
 
 const bot = new Telegraf(config.botToken);
 const { subscribed, checkSubscription } = createSubscriptionService({ config, Markup });
@@ -40,6 +41,7 @@ const adminAuth = registerAdminAuthHandlers({
 });
 const initializeAdminPassword = adminAuth.initializeAdminPassword;
 const handleAdminAuthText = adminAuth.handleAdminAuthText;
+registerAdminMenuHandlers({ bot, isAdmin, adminMenuKeyboard });
 const ADD_PICKERS = {
   country: { title: '🌍 Davlat(lar)ni tanlang', defaults: ['AQSH','Buyuk Britaniya','Rossiya','Janubiy Koreya','Yaponiya','Turkiya','Hindiston','Xitoy','O‘zbekiston'] },
   categories: { title: '🎭 Janrlarni tanlang', defaults: ['Jangari','Komediya','Drama','Fantastika','Sarguzasht','Triller','Qo‘rqinchli','Melodrama','Detektiv','Kriminal','Oilaviy','Tarixiy','Animatsiya','Romantik'] },
