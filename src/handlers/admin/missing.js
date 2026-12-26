@@ -85,12 +85,17 @@ async function showMissingVersions(ctx,category=null,page=0) {
     lower:{sql:'NOT all_lower',label:'480p / 360p',language:'Uzbek'}
   };
   if (!category) {
-    const [counts,posterCount]=await Promise.all([Promise.all(Object.entries(filters).map(async ([key,item])=>{
-      const r=await pool.query(`${base} SELECT COUNT(*)::int AS n FROM movie_flags WHERE unit_count>0 AND ${item.sql}`);
-      return [key,r.rows[0].n,item.label];
-    })),pool.query("SELECT COUNT(*)::int AS n FROM contents WHERE status IN ('draft','active') AND (status='draft' OR poster_file_id IS NULL OR (year IS NULL AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'year')) OR (country IS NULL AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'country')) OR (age_rating IS NULL AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'age_rating')) OR (studio IS NULL AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'studio')) OR (NOT EXISTS (SELECT 1 FROM content_categories cc WHERE cc.content_id=contents.id) AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'categories')))")]);
+    const [counts,posterCount,noVideoCount]=await Promise.all([
+      Promise.all(Object.entries(filters).map(async ([key,item])=>{
+        const r=await pool.query(`${base} SELECT COUNT(*)::int AS n FROM movie_flags WHERE unit_count>0 AND ${item.sql}`);
+        return [key,r.rows[0].n,item.label];
+      })),
+      pool.query("SELECT COUNT(*)::int AS n FROM contents WHERE status IN ('draft','active') AND (status='draft' OR poster_file_id IS NULL OR (year IS NULL AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'year')) OR (country IS NULL AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'country')) OR (age_rating IS NULL AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'age_rating')) OR (studio IS NULL AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'studio')) OR (NOT EXISTS (SELECT 1 FROM content_categories cc WHERE cc.content_id=contents.id) AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'categories')))"),
+      pool.query("SELECT COUNT(*)::int AS n FROM contents c WHERE c.status='active' AND c.public_message_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id WHERE u.content_id=c.id AND m.status='available')")
+    ]);
     const countMap=Object.fromEntries(counts.map(([key,n,label])=>[key,{n,label}]));
     return ctx.reply('🎯 <b>Yetishmayotgan qismlar</b>\\nKerakli bo‘limni tanlang:',{parse_mode:'HTML',...Markup.inlineKeyboard([
+      [Markup.button.callback(`⏳ Video hali yuklanmagan · ${noVideoCount.rows[0].n}`,'missingcat:novideo:0')],
       [Markup.button.callback(`🖼 Poster / ma’lumot yetishmaydi · ${posterCount.rows[0].n}`,'missingcat:poster:0')],
       [Markup.button.callback(`🎞 720p yetishmaydi · ${countMap['720'].n}`,'missingcat:720:0')],
       [Markup.button.callback(`🇺🇿 O‘zbek tili yetishmaydi · ${countMap.uzbek.n}`,'missingcat:uzbek:0')],
@@ -99,6 +104,23 @@ async function showMissingVersions(ctx,category=null,page=0) {
       [Markup.button.callback(`📼 480p / 360p yetishmaydi · ${countMap.lower.n}`,'missingcat:lower:0')],
       [Markup.button.callback('⬅️ Admin menyusi','admin:commands')]
     ])});
+  }
+  if (category==='novideo') {
+    const whereSql="c.status='active' AND c.public_message_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id WHERE u.content_id=c.id AND m.status='available')";
+    const pageSize=20,offset=Math.max(0,page)*pageSize;
+    const [items,total]=await Promise.all([
+      pool.query("SELECT c.id,c.title,c.code FROM contents c WHERE "+whereSql+" ORDER BY c.created_at DESC LIMIT $1 OFFSET $2",[pageSize,offset]),
+      pool.query("SELECT COUNT(*)::int AS total FROM contents c WHERE "+whereSql)
+    ]);
+    const count=total.rows[0].total,pages=Math.max(1,Math.ceil(count/pageSize));
+    if(!items.rowCount) return ctx.reply('✅ Video hali yuklanmagan, lekin “TEZ KUNDA” posti chiqarilgan kino yo‘q.',Markup.inlineKeyboard([[Markup.button.callback('⬅️ Bo‘limlarga qaytish','missinghome')]]));
+    const rows=items.rows.map(x=>[Markup.button.callback(`🎬 ${x.title} · ${x.code}`,`missingnovideo:${x.id}`)]);
+    const nav=[];
+    if(page>0) nav.push(Markup.button.callback('⬅️ Oldingi',`missingcat:novideo:${page-1}`));
+    if((page+1)*pageSize<count) nav.push(Markup.button.callback('Keyingi ➡️',`missingcat:novideo:${page+1}`));
+    if(nav.length) rows.push(nav);
+    rows.push([Markup.button.callback('⬅️ Bo‘limlarga qaytish','missinghome')]);
+    return ctx.reply(`⏳ <b>Video hali yuklanmagan kinolar</b> · ${page+1}/${pages}\\nJami: ${count} ta\\n\\n“TEZ KUNDA” posti bor, ammo arxivda hali birorta video varianti yo‘q. Kinoni tanlab video yuklashni boshlang.`,{parse_mode:'HTML',...Markup.inlineKeyboard(rows)});
   }
   const selected=filters[category];
   if (!selected) return ctx.reply('Bo‘lim topilmadi.');
@@ -123,7 +145,12 @@ async function showMissingVersions(ctx,category=null,page=0) {
 bot.command('missing',async ctx=>{ if(!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.'); return showMissingVersions(ctx); });
 bot.action('admin:missing',async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Avval /admin orqali kiring.',{show_alert:true}); await ctx.answerCbQuery(); return showMissingVersions(ctx); });
 bot.action('missinghome',async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true}); await ctx.answerCbQuery(); return showMissingVersions(ctx); });
-bot.action(/^missingcat:(poster|720|uzbek|english|russian|lower):(\d+)$/,async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true}); await ctx.answerCbQuery(); return showMissingVersions(ctx,ctx.match[1],Number(ctx.match[2])); });
+bot.action(/^missingcat:(novideo|poster|720|uzbek|english|russian|lower):(\d+)$/,async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true}); await ctx.answerCbQuery(); return showMissingVersions(ctx,ctx.match[1],Number(ctx.match[2])); });
+bot.action(/^missingnovideo:(\d+)$/,async ctx=>{
+  if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
+  await ctx.answerCbQuery();
+  return startUploadForContent(ctx,Number(ctx.match[1]));
+});
 bot.action(/^missingposteropen:(\d+)$/,async ctx=>{
   if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
   await ctx.answerCbQuery();
