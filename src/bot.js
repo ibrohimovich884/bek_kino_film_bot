@@ -21,6 +21,7 @@ const registerFavoriteHandlers = require('./handlers/user/favorites');
 const registerRatingHandlers = require('./handlers/user/rating');
 const createUserContentService = require('./services/userContentService');
 const registerStartHandler = require('./handlers/user/start');
+const registerUserProfileHandlers = require('./handlers/user/profile');
 const registerUserMenuHandlers = require('./handlers/user/menu');
 const registerCatalogBrowseHandlers = require('./handlers/catalog/browse');
 const handleCatalogSearch = require('./handlers/catalog/search');
@@ -105,6 +106,7 @@ registerFavoriteHandlers({ bot, favoriteRepository, historyRepository, checkSubs
 registerRatingHandlers({ bot, ratingRepository, checkSubscription, escapeHtml });
 registerStartHandler({ bot, userRepository, checkSubscription, search, sendHome });
 registerUserMenuHandlers({ bot, checkSubscription, subscribed, sendHome, homeKeyboard });
+registerUserProfileHandlers({ bot, userRepository, historyRepository, checkSubscription, Markup, escapeHtml });
 registerCatalogBrowseHandlers({ bot, contentRepository, checkSubscription, Markup, homeKeyboard });
 registerContentDetailsHandlers({ bot, contentRepository, checkSubscription, Markup, search, catalogNotFound, showVariants });
 registerContentVideoHandlers({ bot, checkSubscription, sendVariant });
