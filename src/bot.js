@@ -66,21 +66,20 @@ registerAdminMenuHandlers({ bot, isAdmin, adminMenuKeyboard });
 const adminContentWizard = registerAdminContentWizard({
   bot, pool, Markup, adminSession, isAdmin, uniqueContentId, slugify, publishCatalog
 });
-const { showAddPicker, continueAddPicker, handleAdminWizardText } = adminContentWizard;
+const { handleAdminWizardText } = adminContentWizard;
 const adminUpload = registerAdminUploadHandlers({
   bot, pool, config, Markup, adminSession, isAdmin, homeKeyboard, catalogNotFound,
   publishCatalog, uniqueUploadCode, detectVideoQuality, extractVideoMetadata,
   escapeHtml, fitCaptionLines, formatDuration
 });
-const { showUploadContents, startUploadForContent, showUploadUnits, completeUpload, handleUploadVideo, handleUploadText } = adminUpload;
+const { startUploadForContent, handleUploadText } = adminUpload;
 const adminMissing = registerAdminMissingHandlers({
   bot, pool, Markup, adminSession, isAdmin, publishCatalog, startUploadForContent, slugify
 });
-const { showMissingVersions, continueMissingCompletion, handleMissingText, handleMissingPhoto } = adminMissing;
+const { handleMissingText, handleMissingPhoto } = adminMissing;
 const adminCatalog = registerAdminCatalogHandlers({ bot, pool, config, Markup, isAdmin, contentByCode, publishCatalog });
 const { channelDiagnostics } = adminCatalog;
 const adminStats = registerAdminStatsHandlers({ bot, pool, Markup, isAdmin, escapeHtml });
-const { sendStats, showCompleteUploads } = adminStats;
 
 registerFavoriteHandlers({ bot, pool, checkSubscription, Markup });
 registerRatingHandlers({ bot, pool, checkSubscription, escapeHtml });
@@ -103,14 +102,13 @@ bot.on('photo',async(ctx,next)=>{
   return ctx.reply('Chiqarilgan yilini yuboring (masalan 2024) yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:year')]]));
 });
 bot.on('text',async(ctx,next)=>{
-  const textValue=ctx.message.text.trim();
   const authResult=await handleAdminAuthText(ctx,next);
   if (authResult!==undefined) return authResult;
   if (ctx.message.text.startsWith('/')) return next();
   if (isAdmin(ctx)) {
     const s=await adminSession(ctx.from.id);
     if (s) {
-      const value=ctx.message.text.trim(), d={...s.data};
+      const value=ctx.message.text.trim();
       const missingResult=await handleMissingText(ctx,s,value);
       if (missingResult!==undefined) return missingResult;
       const wizardResult=await handleAdminWizardText(ctx,s,value);
