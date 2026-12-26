@@ -1,9 +1,8 @@
 // Foydalanuvchi menyusi, yordam va obuna tekshiruvi.
-const { Markup } = require('telegraf');\n\nmodule.exports = function registerUserMenuHandlers({ bot, checkSubscription, subscribed, sendHome, homeKeyboard }) {
+const { Markup } = require('telegraf');
+
+module.exports = function registerUserMenuHandlers({ bot, checkSubscription, subscribed, sendHome, homeKeyboard }) {
   const searchPrompt = '🔢 Kino kodini yuboring (1–8 raqam).';
-  const searchCancelKeyboard = () => Markup.inlineKeyboard([
-    [Markup.button.callback('❌ Qidiruvni bekor qilish', 'home:search:cancel')]
-  ]);
 
   bot.command('help', async ctx => {
     if (!(await checkSubscription(ctx))) return;
@@ -17,7 +16,7 @@ const { Markup } = require('telegraf');\n\nmodule.exports = function registerUse
       '',
       'Kategoriyalar, yangi kinolar va mashhur kinolarni menyudan topishingiz mumkin.',
       'Kino qidirish uchun 🔍 Kino qidirish tugmasini bosing.'
-    ].join('\\n');
+    ].join('\n');
     return ctx.reply(helpText, { parse_mode: 'HTML', ...homeKeyboard() });
   });
 
@@ -46,7 +45,7 @@ const { Markup } = require('telegraf');\n\nmodule.exports = function registerUse
     await ctx.answerCbQuery('Qidiruv bekor qilindi');
     if (!(await checkSubscription(ctx))) return;
     return ctx.editMessageText(
-      '🎬 <b>BEK KINO FILM</b>\\n\\nKino kodini yuboring yoki quyidagi bo‘limlardan birini tanlang.',
+      '🎬 <b>BEK KINO FILM</b>\n\nKino kodini yuboring yoki quyidagi bo‘limlardan birini tanlang.',
       { parse_mode: 'HTML', ...homeKeyboard() }
     );
   });
@@ -61,7 +60,7 @@ const { Markup } = require('telegraf');\n\nmodule.exports = function registerUse
       '2. Film yoki serial qismini tanlang.',
       '3. Kerakli til va video sifatini tanlang.',
       '4. Bot videoni yuboradi.'
-    ].join('\\n');
+    ].join('\n');
     return ctx.editMessageText(helpText, {
       parse_mode: 'HTML',
       ...Markup.inlineKeyboard([[Markup.button.callback('🏠 Bosh menyu', 'home')]])
