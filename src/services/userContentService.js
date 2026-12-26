@@ -71,7 +71,7 @@ async function showContent(ctx,content,edit=false) {
     content.country ? '🌍 '+escapeHtml(content.country) : null,
     content.categories?.length ? '🎭 '+content.categories.map(name=>escapeHtml(String(name).toLocaleUpperCase())).join(' · ') : null,
     durationText ? '⏱ '+durationText : null,
-    content.age_rating && /^\\s*(16\\+|18\\+)/i.test(String(content.age_rating)) ? '🔞 '+escapeHtml(content.age_rating) : null,
+    content.age_rating && /^\s*(16\+|18\+)/i.test(String(content.age_rating)) ? '🔞 '+escapeHtml(content.age_rating) : null,
     languages.length ? '🌐 '+languages.map(escapeHtml).join(', ') : null,
     qualities.length ? '🎞 '+qualities.map(escapeHtml).join(', ') : null,
     '',
