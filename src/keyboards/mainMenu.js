@@ -15,9 +15,10 @@ function homeKeyboard() {
       Markup.button.callback('❤️ Sevimlilar', 'home:favorites')
     ],
     [
-      Markup.button.callback('🕘 Ko‘rish tarixi', 'home:history'),
-      Markup.button.callback('ℹ️ Yordam', 'home:help')
-    ]
+      Markup.button.callback('👤 Mening profilim', 'home:profile'),
+      Markup.button.callback('🕘 Ko‘rish tarixi', 'home:history')
+    ],
+    [Markup.button.callback('ℹ️ Yordam', 'home:help')]
   ]);
 }
 
