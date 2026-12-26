@@ -19,8 +19,6 @@ const { contentByCode, publishCatalog } = createCatalogService({
 });
 const adminSessions = createAdminSessionRepository(pool);
 const adminSession = adminSessions.getByTelegramUserId;
-registerFavoriteHandlers({ bot, pool, checkSubscription, Markup });
-registerRatingHandlers({ bot, pool, checkSubscription, escapeHtml });
 const adminUsers = new Set();
 const pendingAdminAuth = new Set();
 const pendingPasswordChange = new Set();
@@ -419,6 +417,7 @@ bot.action('home:search',async ctx=>{
   await ctx.answerCbQuery();
   return ctx.reply('🔢 Kino kodini yuboring (1–8 raqam).',homeKeyboard());
 });
+registerFavoriteHandlers({ bot, pool, checkSubscription, Markup });
 bot.action('home:help',async ctx=>{
   await ctx.answerCbQuery();
   return ctx.reply('ℹ️ <b>Botdan foydalanish</b>\n1. Kino kodini yuboring.\n2. Qism yoki epizodni tanlang.\n3. Til va sifatni tanlang.\n4. Video avtomatik yuboriladi.',{parse_mode:'HTML',...homeKeyboard()});
@@ -619,6 +618,7 @@ bot.action(/^variant:(\d+)$/,async ctx=>{
   if (!(await checkSubscription(ctx))) return;
   return sendVariant(ctx,Number(ctx.match[1]));
 });
+registerRatingHandlers({ bot, pool, checkSubscription, escapeHtml });
 bot.action('noop',ctx=>ctx.answerCbQuery('Bu tugma hozircha faol emas.'));
 
 // Admin: /add wizard. Session DB'da saqlanadi, bot restart bo'lsa ham qoladi.
