@@ -24,7 +24,7 @@ async function catalogNotFound(ctx) {
   const linkLine = catalogUrl
     ? `\n📚 Katalog kanalidan ham qidirib ko‘ring: <a href="${escapeHtml(catalogUrl)}">Katalogni ochish</a>`
     : '\n📚 Kinoni katalog kanalimizdan ham qidirib ko‘rishingiz mumkin.';
-  return ctx.reply('😕 Afsuski, bu kod bo‘yicha kino topilmadi.' + linkLine + '\\n\\n🔢 Boshqa kino kodini yuborishingiz mumkin.', {
+  return ctx.reply('😕 Afsuski, bu kod bo‘yicha kino topilmadi.' + linkLine + '\n\n🔢 Boshqa kino kodini yuborishingiz mumkin.', {
     parse_mode: 'HTML',
     ...searchPromptKeyboard()
   });
@@ -112,7 +112,7 @@ async function search(ctx,value) {
   const results=await contentRepository.findActiveByCode(q);
   if (results.length) {
     const ready=await mediaRepository.hasAvailableForContent(results[0].id);
-    if (!ready) return ctx.reply('⏳ Bu kino hali tayyor emas. Video yuklangach katalogda paydo bo‘ladi.\\n\\n🔢 Boshqa kino kodini yuborishingiz mumkin.', searchPromptKeyboard());
+    if (!ready) return ctx.reply('⏳ Bu kino hali tayyor emas. Video yuklangach katalogda paydo bo‘ladi.\n\n🔢 Boshqa kino kodini yuborishingiz mumkin.', searchPromptKeyboard());
   }
 
   await userRepository.logSearch({
