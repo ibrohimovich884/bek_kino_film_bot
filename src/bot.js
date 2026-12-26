@@ -14,6 +14,9 @@ const { createUserRepository } = require('./repositories/userRepository');
 const { createRatingRepository } = require('./repositories/ratingRepository');
 const { createFavoriteRepository } = require('./repositories/favoriteRepository');
 const { createHistoryRepository } = require('./repositories/historyRepository');
+const { createAdminAuthRepository } = require('./repositories/adminAuthRepository');
+const { createAdminCatalogRepository } = require('./repositories/adminCatalogRepository');
+const { createAdminStatsRepository } = require('./repositories/adminStatsRepository');
 const registerFavoriteHandlers = require('./handlers/user/favorites');
 const registerRatingHandlers = require('./handlers/user/rating');
 const createUserContentService = require('./services/userContentService');
@@ -38,6 +41,9 @@ const userRepository = createUserRepository(pool);
 const ratingRepository = createRatingRepository(pool);
 const favoriteRepository = createFavoriteRepository(pool);
 const historyRepository = createHistoryRepository(pool);
+const adminAuthRepository = createAdminAuthRepository(pool);
+const adminCatalogRepository = createAdminCatalogRepository(pool);
+const adminStatsRepository = createAdminStatsRepository(pool);
 const { subscribed, checkSubscription } = createSubscriptionService({ config, Markup });
 const { contentByCode, publishCatalog } = createCatalogService({
   contentRepository, mediaRepository, config, bot, Markup, escapeHtml, fitCaptionLines
@@ -70,7 +76,7 @@ bot.use(async (ctx,next)=>{
 });
 
 const adminAuth = registerAdminAuthHandlers({
-  bot, pool, config, homeKeyboard, adminMenuKeyboard, adminUsers,
+  bot, adminAuthRepository, config, homeKeyboard, adminMenuKeyboard, adminUsers,
   pendingAdminAuth, pendingPasswordChange, isAdmin
 });
 const initializeAdminPassword = adminAuth.initializeAdminPassword;
@@ -91,9 +97,9 @@ const adminMissing = registerAdminMissingHandlers({
   bot, pool, Markup, adminSession, isAdmin, publishCatalog, startUploadForContent, slugify
 });
 const { handleMissingText, handleMissingPhoto } = adminMissing;
-const adminCatalog = registerAdminCatalogHandlers({ bot, pool, config, Markup, isAdmin, contentByCode, publishCatalog });
+const adminCatalog = registerAdminCatalogHandlers({ bot, adminCatalogRepository, config, Markup, isAdmin, contentByCode, publishCatalog });
 const { channelDiagnostics } = adminCatalog;
-const adminStats = registerAdminStatsHandlers({ bot, pool, Markup, isAdmin, escapeHtml });
+const adminStats = registerAdminStatsHandlers({ bot, adminStatsRepository, Markup, isAdmin, escapeHtml });
 
 registerFavoriteHandlers({ bot, favoriteRepository, historyRepository, checkSubscription, Markup });
 registerRatingHandlers({ bot, ratingRepository, checkSubscription, escapeHtml });
