@@ -12,7 +12,7 @@ module.exports = function registerStartHandler({ bot, pool, checkSubscription, s
         [ctx.from.id,ctx.from.first_name || null,ctx.from.username || null]
       );
     }
-    if (ctx.startPayload && /^\\d{1,8}$/.test(ctx.startPayload)) {
+    if (ctx.startPayload && /^\d{1,8}$/.test(ctx.startPayload)) {
       if (!(await checkSubscription(ctx))) return;
       return search(ctx,ctx.startPayload);
     }
