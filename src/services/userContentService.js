@@ -4,6 +4,12 @@ module.exports = function createUserContentService({
   contentRepository, mediaRepository, userRepository, ratingRepository,
   favoriteRepository, historyRepository
 }) {
+function searchPromptKeyboard() {
+  return Markup.inlineKeyboard([
+    [Markup.button.callback('❌ Qidiruvni bekor qilish', 'home:search:cancel')]
+  ]);
+}
+
 async function catalogNotFound(ctx) {
   let catalogUrl = config.catalogUrl;
   if (!catalogUrl && config.catalogChannelId) {
@@ -18,9 +24,9 @@ async function catalogNotFound(ctx) {
   const linkLine = catalogUrl
     ? `\n📚 Katalog kanalidan ham qidirib ko‘ring: <a href="${escapeHtml(catalogUrl)}">Katalogni ochish</a>`
     : '\n📚 Kinoni katalog kanalimizdan ham qidirib ko‘rishingiz mumkin.';
-  return ctx.reply('😕 Afsuski, bu kod bo‘yicha kino topilmadi.' + linkLine, {
+  return ctx.reply('😕 Afsuski, bu kod bo‘yicha kino topilmadi.' + linkLine + '\\n\\n🔢 Boshqa kino kodini yuborishingiz mumkin.', {
     parse_mode: 'HTML',
-    ...homeKeyboard()
+    ...searchPromptKeyboard()
   });
 }
 
@@ -100,13 +106,13 @@ async function showVariants(ctx,unitId,contentId) {
 async function search(ctx,value) {
   const q=String(value || '').trim();
   if (!/^\d{1,8}$/.test(q)) {
-    return ctx.reply('🔢 Qidiruv faqat 1–8 xonali kino kodi orqali ishlaydi. Kino kodini yuboring.',homeKeyboard());
+    return ctx.reply('⚠️ Kod noto‘g‘ri. 1–8 xonali raqam yuboring.', searchPromptKeyboard());
   }
 
   const results=await contentRepository.findActiveByCode(q);
   if (results.length) {
     const ready=await mediaRepository.hasAvailableForContent(results[0].id);
-    if (!ready) return ctx.reply('⏳ Bu kino hali tayyor emas. Video yuklangach katalogda paydo bo‘ladi.',homeKeyboard());
+    if (!ready) return ctx.reply('⏳ Bu kino hali tayyor emas. Video yuklangach katalogda paydo bo‘ladi.\\n\\n🔢 Boshqa kino kodini yuborishingiz mumkin.', searchPromptKeyboard());
   }
 
   await userRepository.logSearch({
