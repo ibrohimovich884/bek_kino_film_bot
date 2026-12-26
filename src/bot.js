@@ -66,6 +66,11 @@ const isAdmin = ctx => ctx.chat?.type === 'private' && adminUsers.has(ctx.from?.
 bot.use(async (ctx,next)=>{
   const text=ctx.message?.text || '';
   const command=text.match(/^\/([a-z0-9_]+)(?:@\w+)?(?:\s|$)/i)?.[1]?.toLowerCase();
+  // Istalgan buyruq parol kutish holatini bekor qiladi, aks holda keyingi matn parol deb olinadi.
+  if (command && ctx.from) {
+    pendingAdminAuth.delete(ctx.from.id);
+    pendingPasswordChange.delete(ctx.from.id);
+  }
   if (isAdmin(ctx) && command && command!=='cancel') {
     if (command==='confirm') {
       await adminSessions.clearPendingExceptConfirm(ctx.from.id);

@@ -116,6 +116,10 @@ function createCatalogService({ contentRepository, mediaRepository, config, bot,
         }
         return { published: true, updated: true, teaser: false };
       } catch (error) {
+        // Matn o‘zgarmagan bo‘lsa, postni o‘chirib qayta joylash shart emas.
+        if (/message is not modified/i.test(error.description || error.message || '')) {
+          return { published: true, updated: false, teaser: false };
+        }
         // Eski post turi yangi formatga mos kelmasa, uni qayta yaratamiz.
         console.warn('Catalog post edit failed; replacing message:', error.description || error.message);
         try { await bot.telegram.deleteMessage(config.catalogChannelId, effectiveOldMessageId); } catch (_) {}

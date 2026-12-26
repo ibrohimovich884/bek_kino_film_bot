@@ -3,12 +3,13 @@ function detectVideoQuality(message, file) {
   const height = Number(message.video?.height || file.height || 0);
   if (!width || !height) return null;
 
-  // Use the shorter dimension so portrait and landscape videos are treated consistently.
-  const resolution = Math.min(width, height);
-  const quality = resolution <= 419 ? 360
-    : resolution <= 599 ? 480
-    : resolution <= 800 ? 720
-    : 1080;
+  // Keng ekranli videolarda balandlik kichik bo'ladi (1920×800), shuning uchun uzun tomon ham hisobga olinadi.
+  const long = Math.max(width, height);
+  const short = Math.min(width, height);
+  const quality = long >= 1800 || short > 800 ? 1080
+    : long >= 1200 || short >= 600 ? 720
+    : long >= 750 || short >= 420 ? 480
+    : 360;
 
   return `${quality}p`;
 }
