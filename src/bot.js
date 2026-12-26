@@ -117,8 +117,24 @@ bot.on('photo',async(ctx,next)=>{
   if (missingResult!==undefined) return missingResult;
   if (!s || s.step!=='poster') return next();
   const d={...s.data,poster_file_id:ctx.message.photo.at(-1).file_id};
-  await adminSessions.updateStepAndData(ctx.from.id,'year',d);
-  return ctx.reply('Chiqarilgan yilini yuboring (masalan 2024) yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:year')]]));
+  await adminSessions.updateStepAndData(ctx.from.id,'confirm',d);
+  return ctx.reply(`🖼 Poster saqlandi.
+
+Tekshiring:
+Tur: ${d.type}
+O‘zbekcha nomi: ${d.title}
+Asl nomi: ${d.original_title || 'Ko‘rsatilmagan'}
+Muqobil nomlar: ${d.aliases?.join(', ') || 'Ko‘rsatilmagan'}
+Yil: ${d.year ?? 'Ko‘rsatilmagan'}
+Davlat: ${d.country || 'Ko‘rsatilmagan'}
+Kategoriya: ${d.categories?.join(', ') || 'Ko‘rsatilmagan'}
+Yosh chegarasi: ${d.age_rating || 'Ko‘rsatilmagan'}
+Davomiyligi: Video yuklangach avtomatik aniqlanadi
+Studiya: ${d.studio || 'Ko‘rsatilmagan'}
+Poster: Yuklangan
+Kod: ${d.code}
+
+Saqlash uchun /confirm, bekor qilish uchun /cancel`);
 });
 bot.on('text',async(ctx,next)=>{
   const authResult=await handleAdminAuthText(ctx,next);
