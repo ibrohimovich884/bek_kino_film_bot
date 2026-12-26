@@ -16,8 +16,8 @@ async function catalogNotFound(ctx) {
     }
   }
   const linkLine = catalogUrl
-    ? `\\n📚 Katalog kanalidan ham qidirib ko‘ring: <a href="${escapeHtml(catalogUrl)}">Katalogni ochish</a>`
-    : '\\n📚 Kinoni katalog kanalimizdan ham qidirib ko‘rishingiz mumkin.';
+    ? `\n📚 Katalog kanalidan ham qidirib ko‘ring: <a href="${escapeHtml(catalogUrl)}">Katalogni ochish</a>`
+    : '\n📚 Kinoni katalog kanalimizdan ham qidirib ko‘rishingiz mumkin.';
   return ctx.reply('😕 Afsuski, bu kod bo‘yicha kino topilmadi.' + linkLine, {
     parse_mode: 'HTML',
     ...homeKeyboard()
@@ -34,7 +34,7 @@ async function touchUser(ctx) {
 }
 
 async function sendHome(ctx) {
-  return ctx.reply('🎬 <b>BEK KINO FILM</b>\\n\\nKino kodini yuboring yoki quyidagi bo‘limlardan birini tanlang.',{
+  return ctx.reply('🎬 <b>BEK KINO FILM</b>\n\nKino kodini yuboring yoki quyidagi bo‘limlardan birini tanlang.',{
     parse_mode:'HTML',...homeKeyboard()
   });
 }
@@ -99,7 +99,7 @@ async function showVariants(ctx,unitId,contentId) {
 
 async function search(ctx,value) {
   const q=String(value || '').trim();
-  if (!/^\\d{1,8}$/.test(q)) {
+  if (!/^\d{1,8}$/.test(q)) {
     return ctx.reply('🔢 Qidiruv faqat 1–8 xonali kino kodi orqali ishlaydi. Kino kodini yuboring.',homeKeyboard());
   }
 
@@ -133,7 +133,7 @@ async function sendRatingPrompt(ctx,contentId) {
     `⭐ <b>${escapeHtml(title)}</b> filmini baholang!`,
     `BEK reytingi: ${avg===null?'Hali baholanmagan':avg+'/5'} (${count} ta baho)`,
     myRating!==null ? `Sizning bahoyingiz: ${myRating}/5. Uni o‘zgartirishingiz mumkin.` : '1 dan 5 gacha baho tanlang.'
-  ].join('\\n');
+  ].join('\n');
   return ctx.reply(text,{
     parse_mode:'HTML',
     ...Markup.inlineKeyboard([
@@ -153,7 +153,7 @@ async function sendVariant(ctx,variantId) {
     '',
     `🔢 Kino kodi: <code>${escapeHtml(item.code)}</code>`,
     username ? `🤖 <a href="https://t.me/${username}">@${escapeHtml(username)}</a>` : null
-  ].filter(line=>line !== null).join('\\n');
+  ].filter(line=>line !== null).join('\n');
   try {
     await ctx.telegram.copyMessage(ctx.chat.id,Number(item.source_chat_id),Number(item.source_message_id),{
       caption,parse_mode:'HTML',protect_content:true
