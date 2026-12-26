@@ -75,6 +75,7 @@ async function showContent(ctx,content,edit=false) {
     languages.length ? '🌐 '+languages.map(escapeHtml).join(', ') : null,
     qualities.length ? '🎞 '+qualities.map(escapeHtml).join(', ') : null,
     '',
+    mine ? '🗳 Sizning bahoyingiz: '+mine.rating+'/5' : null,
     '⭐ Reyting: '+(rating.average===null?'—':rating.average+'/5')+' ('+rating.count+')',
     '🔢 Kod: <code>'+escapeHtml(content.code)+'</code>'
   ].filter(line=>line!==null),1024);
@@ -89,7 +90,7 @@ async function showContent(ctx,content,edit=false) {
   });
   const keyboard=Markup.inlineKeyboard([
     ...(unitButtons.length ? unitButtons : [[Markup.button.callback('Video hali qo‘shilmagan','noop')]]),
-    [[1,2,3,4,5].map(n=>Markup.button.callback('⭐'+n,'rate:'+content.id+':'+n))],
+    [1,2,3,4,5].map(n=>Markup.button.callback('⭐'+n,'rate:'+content.id+':'+n)),
     [Markup.button.callback(favorite ? '💔 Sevimlilardan olib tashlash' : '❤️ Sevimlilarga qo‘shish','favorite:'+content.id)],
     [Markup.button.callback('🏠 Bosh menyu','home')]
   ]);
