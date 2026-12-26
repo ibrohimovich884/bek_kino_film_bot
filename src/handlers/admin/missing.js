@@ -1,20 +1,27 @@
 // Yetishmayotgan poster, metadata va video variantlarini boshqarish.
 module.exports = function registerAdminMissingHandlers({ bot, pool, Markup, adminSession, isAdmin, publishCatalog, startUploadForContent, slugify }) {
-async function showMissingPosterList(ctx,page=0) {
+async function showMissingPosterList(ctx,category='poster',page=0) {
   const pageSize=20,offset=Math.max(0,page)*pageSize;
+  const where=category==='poster'
+    ? "status IN ('draft','active') AND poster_file_id IS NULL"
+    : "status IN ('draft','active') AND poster_file_id IS NOT NULL AND ((year IS NULL AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'year')) OR (country IS NULL AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'country')) OR (age_rating IS NULL AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'age_rating')) OR (studio IS NULL AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'studio')) OR (NOT EXISTS (SELECT 1 FROM content_categories cc WHERE cc.content_id=contents.id) AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'categories')))";
   const [items,total]=await Promise.all([
-    pool.query("SELECT id,title,code,type,poster_file_id FROM contents WHERE status IN ('draft','active') AND (status='draft' OR poster_file_id IS NULL OR (year IS NULL AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'year')) OR (country IS NULL AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'country')) OR (age_rating IS NULL AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'age_rating')) OR (studio IS NULL AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'studio')) OR (NOT EXISTS (SELECT 1 FROM content_categories cc WHERE cc.content_id=contents.id) AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'categories'))) ORDER BY created_at DESC LIMIT $1 OFFSET $2",[pageSize,offset]),
-    pool.query("SELECT COUNT(*)::int AS total FROM contents WHERE status IN ('draft','active') AND (status='draft' OR poster_file_id IS NULL OR (year IS NULL AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'year')) OR (country IS NULL AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'country')) OR (age_rating IS NULL AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'age_rating')) OR (studio IS NULL AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'studio')) OR (NOT EXISTS (SELECT 1 FROM content_categories cc WHERE cc.content_id=contents.id) AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'categories')))")
+    pool.query("SELECT id,title,code,type,poster_file_id FROM contents WHERE "+where+" ORDER BY created_at DESC LIMIT $1 OFFSET $2",[pageSize,offset]),
+    pool.query("SELECT COUNT(*)::int AS total FROM contents WHERE "+where)
   ]);
   const count=total.rows[0].total,pages=Math.max(1,Math.ceil(count/pageSize));
-  if(!items.rowCount) return ctx.reply('✅ Poster yoki ma’lumot yetishmayotgan qoralama yo‘q.',Markup.inlineKeyboard([[Markup.button.callback('⬅️ Bo‘limlarga qaytish','missinghome')]]));
+  const label=category==='poster'?'Poster rasmi yetishmayotganlar':'Ma’lumotlari yetishmayotganlar';
+  if(!items.rowCount) return ctx.reply(category==='poster'
+    ? '✅ Poster rasmi yetishmayotgan kino yo‘q.'
+    : '✅ Poster mavjud, lekin to‘ldirilishi kerak bo‘lgan metadata yo‘q.',
+    Markup.inlineKeyboard([[Markup.button.callback('⬅️ Bo‘limlarga qaytish','missinghome')]]));
   const rows=items.rows.map(x=>[Markup.button.callback(`${x.type==='series'?'📺':'🎬'} ${x.title} · ${x.code}`,`missingposteropen:${x.id}`)]);
   const nav=[];
-  if(page>0) nav.push(Markup.button.callback('⬅️ Oldingi',`missingcat:poster:${page-1}`));
-  if((page+1)*pageSize<count) nav.push(Markup.button.callback('Keyingi ➡️',`missingcat:poster:${page+1}`));
+  if(page>0) nav.push(Markup.button.callback('⬅️ Oldingi',`missingcat:${category}:${page-1}`));
+  if((page+1)*pageSize<count) nav.push(Markup.button.callback('Keyingi ➡️',`missingcat:${category}:${page+1}`));
   if(nav.length) rows.push(nav);
   rows.push([Markup.button.callback('⬅️ Bo‘limlarga qaytish','missinghome')]);
-  return ctx.reply(`🖼 <b>Poster / ma’lumot yetishmayotganlar</b> · ${page+1}/${pages}\nJami: ${count} ta\n\nKinoni tanlang: poster yuklang, so‘ng mavjud bo‘lmagan ma’lumotlarni to‘ldiring. Tayyor bo‘lgach katalogga chiqariladi.`,{parse_mode:'HTML',...Markup.inlineKeyboard(rows)});
+  return ctx.reply(`📝 <b>${label}</b> · ${page+1}/${pages}\\nJami: ${count} ta\\n\\nKinoni tanlab, yetishmayotgan qismini to‘ldiring.`,{parse_mode:'HTML',...Markup.inlineKeyboard(rows)});
 }
 async function continueMissingCompletion(ctx,contentId) {
   const r=await pool.query(`SELECT c.id,c.title,c.type,c.poster_file_id,c.year,c.country,c.age_rating,c.studio,c.metadata_skipped,
@@ -58,7 +65,7 @@ async function continueMissingCompletion(ctx,contentId) {
 }
 async function showMissingVersions(ctx,category=null,page=0) {
   if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
-  if (category==='poster') return showMissingPosterList(ctx,page);
+  if (category==='poster' || category==='metadata') return showMissingPosterList(ctx,category,page);
   const base = `WITH unit_flags AS (
     SELECT u.id,u.content_id,
       BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='720p') AS has_720,
@@ -85,18 +92,20 @@ async function showMissingVersions(ctx,category=null,page=0) {
     lower:{sql:'NOT all_lower',label:'480p / 360p',language:'Uzbek'}
   };
   if (!category) {
-    const [counts,posterCount,noVideoCount]=await Promise.all([
+    const [counts,posterCount,metadataCount,noVideoCount]=await Promise.all([
       Promise.all(Object.entries(filters).map(async ([key,item])=>{
         const r=await pool.query(`${base} SELECT COUNT(*)::int AS n FROM movie_flags WHERE unit_count>0 AND ${item.sql}`);
         return [key,r.rows[0].n,item.label];
       })),
-      pool.query("SELECT COUNT(*)::int AS n FROM contents WHERE status IN ('draft','active') AND (status='draft' OR poster_file_id IS NULL OR (year IS NULL AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'year')) OR (country IS NULL AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'country')) OR (age_rating IS NULL AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'age_rating')) OR (studio IS NULL AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'studio')) OR (NOT EXISTS (SELECT 1 FROM content_categories cc WHERE cc.content_id=contents.id) AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'categories')))"),
+      pool.query("SELECT COUNT(*)::int AS n FROM contents WHERE status IN ('draft','active') AND poster_file_id IS NULL"),
+      pool.query("SELECT COUNT(*)::int AS n FROM contents WHERE status IN ('draft','active') AND poster_file_id IS NOT NULL AND ((year IS NULL AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'year')) OR (country IS NULL AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'country')) OR (age_rating IS NULL AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'age_rating')) OR (studio IS NULL AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'studio')) OR (NOT EXISTS (SELECT 1 FROM content_categories cc WHERE cc.content_id=contents.id) AND NOT (COALESCE(metadata_skipped,'{}'::jsonb) ? 'categories')))"),
       pool.query("SELECT COUNT(*)::int AS n FROM contents c WHERE c.status='active' AND c.public_message_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id WHERE u.content_id=c.id AND m.status='available')")
     ]);
     const countMap=Object.fromEntries(counts.map(([key,n,label])=>[key,{n,label}]));
     return ctx.reply('🎯 <b>Yetishmayotgan qismlar</b>\\nKerakli bo‘limni tanlang:',{parse_mode:'HTML',...Markup.inlineKeyboard([
       [Markup.button.callback(`⏳ Video hali yuklanmagan · ${noVideoCount.rows[0].n}`,'missingcat:novideo:0')],
-      [Markup.button.callback(`🖼 Poster / ma’lumot yetishmaydi · ${posterCount.rows[0].n}`,'missingcat:poster:0')],
+      [Markup.button.callback(`🖼 Poster rasmi yetishmaydi · ${posterCount.rows[0].n}`,'missingcat:poster:0')],
+      [Markup.button.callback(`📝 Ma’lumotlar yetishmaydi · ${metadataCount.rows[0].n}`,'missingcat:metadata:0')],
       [Markup.button.callback(`🎞 720p yetishmaydi · ${countMap['720'].n}`,'missingcat:720:0')],
       [Markup.button.callback(`🇺🇿 O‘zbek tili yetishmaydi · ${countMap.uzbek.n}`,'missingcat:uzbek:0')],
       [Markup.button.callback(`🇬🇧 Ingliz tili yetishmaydi · ${countMap.english.n}`,'missingcat:english:0')],
@@ -145,7 +154,7 @@ async function showMissingVersions(ctx,category=null,page=0) {
 bot.command('missing',async ctx=>{ if(!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.'); return showMissingVersions(ctx); });
 bot.action('admin:missing',async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Avval /admin orqali kiring.',{show_alert:true}); await ctx.answerCbQuery(); return showMissingVersions(ctx); });
 bot.action('missinghome',async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true}); await ctx.answerCbQuery(); return showMissingVersions(ctx); });
-bot.action(/^missingcat:(novideo|poster|720|uzbek|english|russian|lower):(\d+)$/,async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true}); await ctx.answerCbQuery(); return showMissingVersions(ctx,ctx.match[1],Number(ctx.match[2])); });
+bot.action(/^missingcat:(novideo|poster|metadata|720|uzbek|english|russian|lower):(\d+)$/,async ctx=>{ if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true}); await ctx.answerCbQuery(); return showMissingVersions(ctx,ctx.match[1],Number(ctx.match[2])); });
 bot.action(/^missingnovideo:(\d+)$/,async ctx=>{
   if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
   await ctx.answerCbQuery();
