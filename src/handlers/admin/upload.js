@@ -280,7 +280,8 @@ async function completeUpload(ctx,session,messageId,bytes,metadata={}) {
         Markup.inlineKeyboard([
           [Markup.button.callback('✏️ Mavjud postni yangilash','catalogchoice:update:'+contentId)],
           [Markup.button.callback('🔄 Eskisini o‘chirib, yangidan joylash','catalogchoice:replace:'+contentId)],
-          [Markup.button.callback('➕ Eskisini saqlab, yangi post qo‘shish','catalogchoice:add:'+contentId)]
+          [Markup.button.callback('🚫 Maqola joylamaslik','catalogchoice:none:'+contentId)],
+          [Markup.button.callback('➕ Eskisini qoldirib, yangi maqola joylash','catalogchoice:add:'+contentId)]
         ]));
     }
     try {
