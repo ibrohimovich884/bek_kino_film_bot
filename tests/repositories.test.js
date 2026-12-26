@@ -58,6 +58,7 @@ test('user, rating, favorites and history repositories preserve identifiers as p
 
   await users.touch({ telegramUserId: 101, firstName: 'Test', username: 'test' });
   await users.registerStart({ telegramUserId: 101, firstName: 'Test', username: 'test' });
+  await users.getProfileSummary(101);
   await users.logSearch({ telegramUserId: 101, contentId: 12, searchedValue: '12345678', found: true });
   await ratings.getSummary(12);
   await ratings.getUserRating(12, 101);
@@ -72,10 +73,11 @@ test('user, rating, favorites and history repositories preserve identifiers as p
   await history.clearByUser(101);
   await history.recordView(12, 101);
 
-  assert.equal(pool.calls.length, 15);
+  assert.equal(pool.calls.length, 16);
   assert.deepEqual(pool.calls[0].params, [101, 'Test', 'test']);
-  assert.deepEqual(pool.calls[2].params, [101, 12, '12345678', true]);
-  assert.deepEqual(pool.calls[6].params, [12, 101, 5]);
-  assert.deepEqual(pool.calls[14].params, [101, 12]);
+  assert.deepEqual(pool.calls[2].params, [101]);
+  assert.deepEqual(pool.calls[3].params, [101, 12, '12345678', true]);
+  assert.deepEqual(pool.calls[7].params, [12, 101, 5]);
+  assert.deepEqual(pool.calls[15].params, [101, 12]);
   assert.ok(pool.calls.every(call => Array.isArray(call.params)));
 });
