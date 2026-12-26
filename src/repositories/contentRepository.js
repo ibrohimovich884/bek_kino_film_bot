@@ -98,6 +98,43 @@ function createContentRepository(pool) {
     return result.rows;
   }
 
+  async function listPopularAvailable() {
+    const result = await pool.query(
+      `SELECT c.id,c.title,c.code,COALESCE(SUM(v.view_count),0)::int AS views
+       FROM contents c
+       LEFT JOIN content_views v ON v.content_id=c.id
+       WHERE c.status='active'
+         AND EXISTS (
+           SELECT 1 FROM media_variants m
+           JOIN content_units u ON u.id=m.content_unit_id
+           WHERE u.content_id=c.id AND m.status='available'
+         )
+       GROUP BY c.id
+       ORDER BY views DESC,c.created_at DESC
+       LIMIT 10`
+    );
+    return result.rows;
+  }
+
+  async function listTopRatedAvailable() {
+    const result = await pool.query(
+      `SELECT c.id,c.title,c.code,ROUND(AVG(cr.rating)::numeric,1) AS score,COUNT(cr.rating)::int AS votes
+       FROM contents c
+       JOIN content_ratings cr ON cr.content_id=c.id
+       WHERE c.status='active'
+         AND EXISTS (
+           SELECT 1 FROM media_variants m
+           JOIN content_units u ON u.id=m.content_unit_id
+           WHERE u.content_id=c.id AND m.status='available'
+         )
+       GROUP BY c.id
+       HAVING COUNT(cr.rating)>0
+       ORDER BY AVG(cr.rating) DESC,COUNT(cr.rating) DESC
+       LIMIT 10`
+    );
+    return result.rows;
+  }
+
   async function archiveActiveById(contentId) {
     const result = await pool.query(
       "UPDATE contents SET status='archived',updated_at=NOW() WHERE id=$1 AND status='active' RETURNING id,title,code,public_chat_id,public_message_id",
@@ -123,7 +160,7 @@ function createContentRepository(pool) {
   return {
     findByCode, findPublishableById, findActiveByCode, findCodeById, findActiveUnit,
     listActiveByCategory, listNewestAvailable, listCategoriesWithAvailableContent,
-    archiveActiveById, markPosterInvalid, updatePublicMessage
+    listPopularAvailable, listTopRatedAvailable, archiveActiveById, markPosterInvalid, updatePublicMessage
   };
 }
 
