@@ -44,9 +44,16 @@ bot.action('deletecancel',async ctx=>{
   return ctx.editMessageText('O‘chirish bekor qilindi.');
 });
 
-bot.action(/^catalogchoice:(update|replace|add):(\d+)$/,async ctx=>{
+bot.action(/^catalogchoice:(update|replace|add|none):(\d+)$/,async ctx=>{
   if(!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
   const mode=ctx.match[1],contentId=Number(ctx.match[2]);
+
+  // "Maqola joylamaslik": eski TEZ KUNDA posti ham o‘zgarishsiz qoladi.
+  if (mode==='none') {
+    await ctx.answerCbQuery('Yangi maqola joylanmaydi');
+    return ctx.editMessageText('⏭ Yangi katalog maqolasi joylanmadi. Eski “TEZ KUNDA” posti o‘zgarishsiz qoldi.');
+  }
+
   await ctx.answerCbQuery('Katalog post tayyorlanmoqda...');
   try {
     const result=await publishCatalog(contentId,{
@@ -56,8 +63,8 @@ bot.action(/^catalogchoice:(update|replace|add):(\d+)$/,async ctx=>{
     if(!result.published) return ctx.editMessageText('⚠️ Katalog post qilinmadi: '+result.reason);
     const messages={
       update:'✅ Katalogdagi mavjud post yangilandi.',
-      replace:'✅ Eski “TEZ KUNDA” posti o‘chirildi va kino yangidan joylandi.',
-      add:'✅ Eski post saqlandi, yangi post alohida joylandi.'
+      replace:'✅ Eski “TEZ KUNDA” posti o‘chirildi va yangi maqola joylandi.',
+      add:'✅ Eski post o‘zgarishsiz qoldi, yangi maqola alohida joylandi.'
     };
     return ctx.editMessageText(messages[mode]);
   } catch(error) {
@@ -65,7 +72,6 @@ bot.action(/^catalogchoice:(update|replace|add):(\d+)$/,async ctx=>{
     return ctx.editMessageText('❌ Katalog postini joylashda xatolik: '+(error.description||error.message));
   }
 });
-
 
 bot.command('findtitle',async ctx=>{
   if (!isAdmin(ctx)) return ctx.reply('Bu buyruq faqat admin uchun.');
