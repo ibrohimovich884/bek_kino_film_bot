@@ -126,8 +126,8 @@ bot.action(/^addskip:(original_title|aliases|poster|year|country|categories|age_
   await ctx.answerCbQuery();
   const transitions={
     original_title:['original_title','aliases','Muqobil nomlarni vergul bilan yuboring (ruscha, inglizcha va boshqalar) yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:aliases')]])],
-    aliases:['aliases','poster','🖼 Poster rasmini yuboring yoki keyinroq qo‘shish uchun o‘tkazing.',Markup.inlineKeyboard([[Markup.button.callback('⏭ Postersiz davom etish','addskip:poster')]])],
-    poster:['poster','year','Chiqarilgan yilini yuboring (masalan 2024) yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:year')]])],
+    aliases:['aliases','year','Chiqarilgan yilini yuboring (masalan 2024) yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:year')]])],
+    poster:['poster','confirm','Poster yuklanmadi. Ma’lumotlarni tekshirish uchun /confirm yuboring.',Markup.inlineKeyboard([[Markup.button.callback('⏭ Postersiz davom etish','addskip:poster')]])],
     year:['year','country','Kino qaysi davlat(lar)da ishlangan? Davlat nomini yuboring. Bir nechta bo‘lsa vergul bilan ajrating (masalan: AQSH, Buyuk Britaniya) yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:country')]])],
     country:['country','categories','Kategoriyalarni vergul bilan yuboring (masalan: Jangari, Drama) yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:categories')]])],
     categories:['categories','age_rating','Yosh chegarasini tanlang yoki o‘zingiz yozing:',Markup.inlineKeyboard([['0+','6+','7+'].map(v=>Markup.button.callback(v,'addage:'+encodeURIComponent(v))),['9+','10+','12+'].map(v=>Markup.button.callback(v,'addage:'+encodeURIComponent(v))),['13+','16+','18+'].map(v=>Markup.button.callback(v,'addage:'+encodeURIComponent(v))),[Markup.button.callback('✍️ Qo‘lda yozish','addage:custom')],[Markup.button.callback('⏭ Davom etish','addskip:age_rating')]])],
@@ -139,6 +139,25 @@ bot.action(/^addskip:(original_title|aliases|poster|year|country|categories|age_
   if (!session || session.step!==expected) return ctx.reply('Bu bosqich allaqachon yakunlangan.');
   await pool.query("UPDATE admin_sessions SET step=$2,data=CASE WHEN $3='categories' THEN data || '{\"categories\":[]}'::jsonb ELSE data END,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,next,ctx.match[1]]);
   if (['country','categories','studio'].includes(next)) return showAddPicker(ctx,next);
+  if (next==='confirm') {
+    const current=await adminSession(ctx.from.id);
+    const d=current?.data || {};
+    return ctx.reply(`Tekshiring:
+Tur: ${d.type}
+O‘zbekcha nomi: ${d.title}
+Asl nomi: ${d.original_title || 'Ko‘rsatilmagan'}
+Muqobil nomlar: ${d.aliases?.join(', ') || 'Ko‘rsatilmagan'}
+Yil: ${d.year ?? 'Ko‘rsatilmagan'}
+Davlat: ${d.country || 'Ko‘rsatilmagan'}
+Kategoriya: ${d.categories?.join(', ') || 'Ko‘rsatilmagan'}
+Yosh chegarasi: ${d.age_rating || 'Ko‘rsatilmagan'}
+Davomiyligi: Video yuklangach avtomatik aniqlanadi
+Studiya: ${d.studio || 'Ko‘rsatilmagan'}
+Poster: Yo‘q
+Kod: ${d.code}
+
+Saqlash uchun /confirm, bekor qilish uchun /cancel`);
+  }
   return ctx.reply(prompt,keyboard || undefined);
 });
 bot.action(/^addage:(.+)$/,async ctx=>{
@@ -267,8 +286,8 @@ bot.command('addunit',async ctx=>{
         const aliases=[...new Set(value.split(/[,;]/).map(x=>x.trim()).filter(Boolean))];
         if (aliases.some(x=>x.length>250)) return ctx.reply('Har bir muqobil nom 250 belgidan oshmasin.');
         d.aliases=aliases;
-        await pool.query("UPDATE admin_sessions SET step='poster',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
-        return ctx.reply('🖼 Poster rasmini yuboring yoki keyinroq qo‘shish uchun o‘tkazing:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Postersiz davom etish','addskip:poster')]]));
+        await pool.query("UPDATE admin_sessions SET step='year',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
+        return ctx.reply('Chiqarilgan yilini yuboring (masalan 2024) yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:year')]]));
       }
       if (s.step==='year') {
         if (!/^\d{4}$/.test(value)) return ctx.reply('Yilni 4 xonali raqamda yuboring.');
@@ -306,8 +325,8 @@ bot.command('addunit',async ctx=>{
         const exists=await pool.query('SELECT 1 FROM contents WHERE code=$1',[code]);
         if (exists.rowCount) return ctx.reply('Bu kod band. Boshqa kod yuboring.');
         d.code=code;
-        await pool.query("UPDATE admin_sessions SET step='confirm',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
-        return ctx.reply(`Tekshiring:\nTur: ${d.type}\nO‘zbekcha nomi: ${d.title}\nAsl nomi: ${d.original_title || 'Ko‘rsatilmagan'}\nMuqobil nomlar: ${d.aliases?.join(', ') || 'Ko‘rsatilmagan'}\nYil: ${d.year ?? 'Ko‘rsatilmagan'}\nDavlat: ${d.country || 'Ko‘rsatilmagan'}\nKategoriya: ${d.categories?.join(', ') || 'Ko‘rsatilmagan'}\nYosh chegarasi: ${d.age_rating || 'Ko‘rsatilmagan'}\nDavomiyligi: Video yuklangach avtomatik aniqlanadi\nStudiya: ${d.studio || 'Ko‘rsatilmagan'}\nPoster: ${d.poster_file_id ? 'Yuklangan' : 'Yo‘q'}\nKod: ${d.code}\n\nSaqlash uchun /confirm, bekor qilish uchun /cancel`);
+        await pool.query("UPDATE admin_sessions SET step='poster',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",[ctx.from.id,JSON.stringify(d)]);
+        return ctx.reply(`✅ Ma’lumotlar kiritildi. Kod: ${d.code}\n\n🖼 Endi kino posterini yuboring. Poster yuklangach, yakuniy tekshiruv chiqadi.\nPostersiz davom etish uchun tugmani bosing.`,Markup.inlineKeyboard([[Markup.button.callback('⏭ Postersiz davom etish','addskip:poster')]]));
       }
 
     return undefined;
