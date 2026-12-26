@@ -8,6 +8,12 @@ const { detectVideoQuality, extractVideoMetadata } = require('./services/videoMe
 const { createSubscriptionService } = require('./services/subscriptionService');
 const { createCatalogService } = require('./services/catalogService');
 const { createAdminSessionRepository } = require('./repositories/adminSessionRepository');
+const { createContentRepository } = require('./repositories/contentRepository');
+const { createMediaRepository } = require('./repositories/mediaRepository');
+const { createUserRepository } = require('./repositories/userRepository');
+const { createRatingRepository } = require('./repositories/ratingRepository');
+const { createFavoriteRepository } = require('./repositories/favoriteRepository');
+const { createHistoryRepository } = require('./repositories/historyRepository');
 const registerFavoriteHandlers = require('./handlers/user/favorites');
 const registerRatingHandlers = require('./handlers/user/rating');
 const createUserContentService = require('./services/userContentService');
@@ -26,14 +32,22 @@ const registerAdminCatalogHandlers = require('./handlers/admin/catalog');
 const registerAdminStatsHandlers = require('./handlers/admin/stats');
 
 const bot = new Telegraf(config.botToken);
+const contentRepository = createContentRepository(pool);
+const mediaRepository = createMediaRepository(pool);
+const userRepository = createUserRepository(pool);
+const ratingRepository = createRatingRepository(pool);
+const favoriteRepository = createFavoriteRepository(pool);
+const historyRepository = createHistoryRepository(pool);
 const { subscribed, checkSubscription } = createSubscriptionService({ config, Markup });
 const { contentByCode, publishCatalog } = createCatalogService({
-  pool, config, bot, Markup, escapeHtml, fitCaptionLines
+  contentRepository, mediaRepository, config, bot, Markup, escapeHtml, fitCaptionLines
 });
 const adminSessions = createAdminSessionRepository(pool);
 const adminSession = adminSessions.getByTelegramUserId;
 const userContentService = createUserContentService({
-  pool, config, bot, Markup, homeKeyboard, escapeHtml, fitCaptionLines, contentByCode
+  config, bot, Markup, homeKeyboard, escapeHtml, fitCaptionLines, contentByCode,
+  contentRepository, mediaRepository, userRepository, ratingRepository,
+  favoriteRepository, historyRepository
 });
 const { catalogNotFound, touchUser, sendHome, showVariants, search, sendVariant } = userContentService;
 const adminUsers = new Set();
@@ -81,12 +95,12 @@ const adminCatalog = registerAdminCatalogHandlers({ bot, pool, config, Markup, i
 const { channelDiagnostics } = adminCatalog;
 const adminStats = registerAdminStatsHandlers({ bot, pool, Markup, isAdmin, escapeHtml });
 
-registerFavoriteHandlers({ bot, pool, checkSubscription, Markup });
-registerRatingHandlers({ bot, pool, checkSubscription, escapeHtml });
-registerStartHandler({ bot, pool, checkSubscription, search, sendHome });
+registerFavoriteHandlers({ bot, favoriteRepository, historyRepository, checkSubscription, Markup });
+registerRatingHandlers({ bot, ratingRepository, checkSubscription, escapeHtml });
+registerStartHandler({ bot, userRepository, checkSubscription, search, sendHome });
 registerUserMenuHandlers({ bot, checkSubscription, subscribed, sendHome, homeKeyboard });
-registerCatalogBrowseHandlers({ bot, pool, checkSubscription, Markup, homeKeyboard });
-registerContentDetailsHandlers({ bot, pool, checkSubscription, Markup, search, catalogNotFound, showVariants });
+registerCatalogBrowseHandlers({ bot, contentRepository, checkSubscription, Markup, homeKeyboard });
+registerContentDetailsHandlers({ bot, contentRepository, checkSubscription, Markup, search, catalogNotFound, showVariants });
 registerContentVideoHandlers({ bot, checkSubscription, sendVariant });
 bot.action('noop',ctx=>ctx.answerCbQuery('Bu tugma hozircha faol emas.'));
 
