@@ -122,11 +122,6 @@ async function channelDiagnostics() {
   return lines.join('\n');
 }
 
-bot.command('checkchannels',async ctx=>{
-  if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
-  return ctx.reply('🔎 Kanal sozlamalari:\n' + await channelDiagnostics());
-});
-
 
 bot.command('checkchannels',async ctx=>{
   if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
