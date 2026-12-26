@@ -1,5 +1,4 @@
 const { Telegraf, Markup } = require('telegraf');
-const crypto = require('node:crypto');
 const config = require('./config');
 const { pool } = require('./db');
 const { uniqueContentId, uniqueUploadCode, slugify } = require('./utils');
@@ -9,6 +8,7 @@ const { detectVideoQuality, extractVideoMetadata } = require('./services/videoMe
 const { createSubscriptionService } = require('./services/subscriptionService');
 const { createCatalogService } = require('./services/catalogService');
 const { createAdminSessionRepository } = require('./repositories/adminSessionRepository');
+const { createAdminPasswordService } = require('./services/adminPasswordService');
 
 const bot = new Telegraf(config.botToken);
 const { subscribed, checkSubscription } = createSubscriptionService({ config, Markup });
@@ -16,6 +16,7 @@ const { contentByCode, publishCatalog } = createCatalogService({
   pool, config, bot, Markup, escapeHtml, fitCaptionLines
 });
 const adminSessions = createAdminSessionRepository(pool);
+const adminPasswordService = createAdminPasswordService({ pool, config });
 const adminSession = adminSessions.getByTelegramUserId;
 const adminUsers = new Set();
 const pendingAdminAuth = new Set();
@@ -110,52 +111,6 @@ bot.action(/^addpickmanual:(country|categories|studio)$/,async ctx=>{
   return ctx.reply(field==='country'?'Davlatlarni vergul bilan yuboring:':field==='categories'?'Janrlarni vergul bilan yuboring:':'Studiyalarni vergul bilan yuboring:');
 });
 
-
-function hashAdminPassword(password) {
-  const salt = crypto.randomBytes(16).toString('hex');
-  return new Promise((resolve, reject) => {
-    crypto.scrypt(password, salt, 64, (error, derivedKey) => {
-      if (error) return reject(error);
-      resolve(salt + ':' + derivedKey.toString('hex'));
-    });
-  });
-}
-async function verifyAdminPassword(password) {
-  const result = await pool.query(
-    "SELECT setting_value FROM bot_settings WHERE setting_key='admin_password_hash'"
-  );
-  if (!result.rowCount) return false;
-  const [salt, stored] = result.rows[0].setting_value.split(':');
-  if (!salt || !stored) return false;
-  return new Promise((resolve, reject) => {
-    crypto.scrypt(password, salt, 64, (error, derivedKey) => {
-      if (error) return reject(error);
-      const actual = Buffer.from(derivedKey.toString('hex'), 'hex');
-      const expected = Buffer.from(stored, 'hex');
-      resolve(actual.length === expected.length && crypto.timingSafeEqual(actual, expected));
-    });
-  });
-}
-async function initializeAdminPassword() {
-  const existing = await pool.query(
-    "SELECT 1 FROM bot_settings WHERE setting_key='admin_password_hash'"
-  );
-  if (existing.rowCount) return;
-
-  if (!config.adminPassword) {
-    console.warn('Admin password is not initialized. Set ADMIN_PASSWORD (8–64 characters) in the hosting environment.');
-    return;
-  }
-  if (config.adminPassword.length < 8 || config.adminPassword.length > 64) {
-    throw new Error('ADMIN_PASSWORD must be 8–64 characters long.');
-  }
-  const passwordHash = await hashAdminPassword(config.adminPassword);
-  await pool.query(
-    "INSERT INTO bot_settings (setting_key,setting_value) VALUES ('admin_password_hash',$1) ON CONFLICT (setting_key) DO NOTHING",
-    [passwordHash]
-  );
-  console.log('Initial admin password securely initialized in database.');
-}
 
 async function catalogNotFound(ctx) {
   let catalogUrl = config.catalogUrl;
@@ -769,7 +724,7 @@ bot.on('text',async(ctx,next)=>{
     if (!(textValue.length>=8 && textValue.length<=64) && !/^\d{4}$/.test(textValue)) {
       return ctx.reply('Parol 8–64 belgidan iborat bo‘lishi kerak. Eski 4 xonali parol ham faqat bir marta yangilash uchun qabul qilinadi.');
     }
-    const valid=await verifyAdminPassword(textValue);
+    const valid=await adminPasswordService.verify(textValue);
     if (!valid) {
       const failure=await pool.query(
         `INSERT INTO admin_login_attempts (telegram_user_id,failed_attempts,updated_at)
@@ -803,11 +758,7 @@ bot.on('text',async(ctx,next)=>{
     if (textValue.startsWith('/')) return next();
     if (!isAdmin(ctx)) { pendingPasswordChange.delete(ctx.from.id); return ctx.reply('Admin sessiyasi tugagan.'); }
     if (textValue.length<8 || textValue.length>64) return ctx.reply('Yangi parol 8–64 belgidan iborat bo‘lishi kerak.');
-    const passwordHash=await hashAdminPassword(textValue);
-    await pool.query(
-      "INSERT INTO bot_settings (setting_key,setting_value) VALUES ('admin_password_hash',$1) ON CONFLICT (setting_key) DO UPDATE SET setting_value=EXCLUDED.setting_value,updated_at=NOW()",
-      [passwordHash]
-    );
+    await adminPasswordService.update(textValue);
     pendingPasswordChange.delete(ctx.from.id);
     return ctx.reply('✅ Admin paroli yangilandi. Boshqaruv menyusi:',adminMenuKeyboard());
   }
@@ -1731,4 +1682,4 @@ bot.catch((error,ctx)=>{
   console.error('Bot error:',error);
   if (ctx?.reply) ctx.reply('Xatolik yuz berdi. Keyinroq urinib ko‘ring.').catch(()=>{});
 });
-module.exports = { bot, channelDiagnostics, initializeAdminPassword };
+module.exports = { bot, channelDiagnostics };
