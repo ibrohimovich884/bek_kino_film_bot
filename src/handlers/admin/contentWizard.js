@@ -209,7 +209,7 @@ bot.command('confirm',async ctx=>{
       : `Avval epizod qo‘shing: /addunit ${d.code} episode 1 1, keyin /upload yuboring.`;
     let catalogMessage = '';
     if (!readyToPublish) {
-      catalogMessage = '\\n🖼 Poster yoki ma’lumot yetishmaydi: kontent qoralama sifatida saqlandi, /missing bo‘limidan to‘ldiring.';
+      catalogMessage = '\\n🗃 Kontent bazaga qoralama sifatida saqlandi. Poster yo‘q bo‘lsa /missing → Poster rasmi yetishmaydi; boshqa ma’lumotlar qolgan bo‘lsa /missing → Ma’lumotlar yetishmaydi bo‘limidan to‘ldiring.';
     } else {
       try {
         const result = await publishCatalog(id);
