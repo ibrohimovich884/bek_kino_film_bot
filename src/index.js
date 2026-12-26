@@ -1,11 +1,13 @@
 const server = require('./server');
 const config = require('./config');
 const { pool, initDatabase } = require('./db');
-const { bot, channelDiagnostics, initializeAdminPassword } = require('./bot');
+const { bot, channelDiagnostics } = require('./bot');
+const { createAdminPasswordService } = require('./services/adminPasswordService');
 const { slugify } = require('./utils');
 const { seedDefaultCategories } = require('./database/seed');
 
 const sleep = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+const adminPasswordService = createAdminPasswordService({ pool, config });
 
 async function launchBotWithRetry() {
   let delay = 5000;
@@ -30,7 +32,7 @@ async function launchBotWithRetry() {
 
 async function start() {
   await initDatabase();
-  await initializeAdminPassword();
+  await adminPasswordService.initialize();
   await seedDefaultCategories(pool, slugify);
   await launchBotWithRetry();
 }
