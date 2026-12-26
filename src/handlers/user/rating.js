@@ -14,7 +14,7 @@ bot.action(/^rate:(\d+):(\d+)$/,async ctx=>{
   const average=summary.average;
   const count=summary.count;
   return ctx.editMessageText(
-    `✅ <b>Bahoyingiz qabul qilindi!</b>\\n\\n🎬 ${escapeHtml(item.title)}\\n⭐ Sizning bahoyingiz: <b>${score}/5</b>\\n📊 BEK reytingi: ${average}/5 (${count} ta baho)`,
+    `✅ <b>Bahoyingiz qabul qilindi!</b>\n\n🎬 ${escapeHtml(item.title)}\n⭐ Sizning bahoyingiz: <b>${score}/5</b>\n📊 BEK reytingi: ${average}/5 (${count} ta baho)`,
     { parse_mode: 'HTML' }
   );
 });
