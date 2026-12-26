@@ -30,14 +30,6 @@ const userContentService = createUserContentService({
   pool, config, bot, Markup, homeKeyboard, escapeHtml, fitCaptionLines, contentByCode
 });
 const { catalogNotFound, touchUser, sendHome, showVariants, search, sendVariant } = userContentService;
-registerFavoriteHandlers({ bot, pool, checkSubscription, Markup });
-registerRatingHandlers({ bot, pool, checkSubscription, escapeHtml });
-registerStartHandler({ bot, pool, checkSubscription, search, sendHome });
-registerUserMenuHandlers({ bot, checkSubscription, subscribed, sendHome, homeKeyboard });
-registerCatalogBrowseHandlers({ bot, pool, checkSubscription, Markup, homeKeyboard });
-registerContentDetailsHandlers({ bot, pool, checkSubscription, Markup, search, catalogNotFound, showVariants });
-registerContentVideoHandlers({ bot, checkSubscription, sendVariant });
-bot.action('noop',ctx=>ctx.answerCbQuery('Bu tugma hozircha faol emas.'));
 const adminUsers = new Set();
 const pendingAdminAuth = new Set();
 const pendingPasswordChange = new Set();
@@ -192,6 +184,15 @@ bot.use(async (ctx,next)=>{
   }
   return next();
 });
+
+registerFavoriteHandlers({ bot, pool, checkSubscription, Markup });
+registerRatingHandlers({ bot, pool, checkSubscription, escapeHtml });
+registerStartHandler({ bot, pool, checkSubscription, search, sendHome });
+registerUserMenuHandlers({ bot, checkSubscription, subscribed, sendHome, homeKeyboard });
+registerCatalogBrowseHandlers({ bot, pool, checkSubscription, Markup, homeKeyboard });
+registerContentDetailsHandlers({ bot, pool, checkSubscription, Markup, search, catalogNotFound, showVariants });
+registerContentVideoHandlers({ bot, checkSubscription, sendVariant });
+bot.action('noop',ctx=>ctx.answerCbQuery('Bu tugma hozircha faol emas.'));
 
 bot.command('admin',async ctx=>{
   if (ctx.chat.type!=='private') return ctx.reply('Xavfsizlik uchun /admin buyrug‘ini bot bilan shaxsiy chatda yuboring.');
