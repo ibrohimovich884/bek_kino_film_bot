@@ -61,9 +61,9 @@ bot.use(async (ctx,next)=>{
   const command=text.match(/^\/([a-z0-9_]+)(?:@\w+)?(?:\s|$)/i)?.[1]?.toLowerCase();
   if (isAdmin(ctx) && command && command!=='cancel') {
     if (command==='confirm') {
-      await pool.query("DELETE FROM admin_sessions WHERE telegram_user_id=$1 AND step<>'confirm'",[ctx.from.id]);
+      await adminSessions.clearPendingExceptConfirm(ctx.from.id);
     } else {
-      await pool.query('DELETE FROM admin_sessions WHERE telegram_user_id=$1',[ctx.from.id]);
+      await adminSessions.deleteByTelegramUserId(ctx.from.id);
     }
   }
   return next();
@@ -111,8 +111,7 @@ bot.on('photo',async(ctx,next)=>{
   if (missingResult!==undefined) return missingResult;
   if (!s || s.step!=='poster') return next();
   const d={...s.data,poster_file_id:ctx.message.photo.at(-1).file_id};
-  await pool.query("UPDATE admin_sessions SET step='year',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",
-    [ctx.from.id,JSON.stringify(d)]);
+  await adminSessions.updateStepAndData(ctx.from.id,'year',d);
   return ctx.reply('Chiqarilgan yilini yuboring (masalan 2024) yoki o‘tkazib yuboring:',Markup.inlineKeyboard([[Markup.button.callback('⏭ Davom etish','addskip:year')]]));
 });
 bot.on('text',async(ctx,next)=>{
