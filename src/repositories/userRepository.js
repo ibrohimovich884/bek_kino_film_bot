@@ -9,15 +9,22 @@ function createUserRepository(pool) {
   }
 
   async function registerStart({ telegramUserId, firstName, username }) {
-    await pool.query(
+    const inserted = await pool.query(
       `INSERT INTO users (telegram_user_id,first_name,username,started_at,start_count)
        VALUES ($1,$2,$3,NOW(),1)
-       ON CONFLICT (telegram_user_id) DO UPDATE SET
-         first_name=EXCLUDED.first_name,username=EXCLUDED.username,
-         last_seen_at=NOW(),started_at=COALESCE(users.started_at,NOW()),
-         start_count=users.start_count+1`,
+       ON CONFLICT (telegram_user_id) DO NOTHING
+       RETURNING telegram_user_id`,
       [telegramUserId, firstName || null, username || null]
     );
+    if (inserted.rowCount) return true;
+
+    await pool.query(
+      `UPDATE users SET first_name=$2,username=$3,last_seen_at=NOW(),
+         started_at=COALESCE(started_at,NOW()),start_count=start_count+1
+       WHERE telegram_user_id=$1`,
+      [telegramUserId, firstName || null, username || null]
+    );
+    return false;
   }
 
   async function getProfileSummary(telegramUserId) {
