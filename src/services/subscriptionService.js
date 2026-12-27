@@ -30,8 +30,16 @@ function createSubscriptionService({ Markup, premiumRepository, channelRepositor
   }
 
   async function showChannels(ctx, code, { skipButton = true } = {}) {
+    let channels;
+    try {
+      channels = await channelRepository.list();
+    } catch (error) {
+      console.error('Subscription gate display:', error.message);
+      await ctx.reply('Majburiy obuna kanallarini yuklab bo‘lmadi. Iltimos, keyinroq urinib ko‘ring.');
+      return false;
+    }
+
     const suffix = /^\d{1,8}$/.test(code || '') ? ':' + code : '';
-    const channels = await channelRepository.list();
     const buttons = channels.map(channel => [Markup.button.url('📢 ' + channel.title, channel.url)]);
     buttons.push([Markup.button.callback('✅ Obunani tekshirish', 'subscription:check' + suffix)]);
     if (skipButton) buttons.push([Markup.button.callback('➡️ Obunasiz davom etish', 'subscription:skip' + suffix)]);
