@@ -13,7 +13,7 @@ async function launchBotWithRetry() {
   while (true) {
     try {
       // Polling rejimida launch() bot to'xtamaguncha tugamaydi, shuning uchun callback ishlatiladi.
-      await bot.launch({ allowedUpdates: ['message', 'callback_query', 'channel_post', 'pre_checkout_query'] }, () => {
+      await bot.launch({ allowedUpdates: ['message', 'callback_query', 'channel_post', 'pre_checkout_query', 'chat_member', 'my_chat_member'] }, () => {
         server.setReady(true);
         console.log('BEK_KINO_FILM bot ishga tushdi.');
         channelDiagnostics()
