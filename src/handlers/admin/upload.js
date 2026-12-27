@@ -237,7 +237,7 @@ async function completeUpload(ctx,session,messageId,bytes,metadata={}) {
       : item.unit_type==='movie_part' ? `${item.part_number}-qism${item.unit_title ? ' — '+item.unit_title : ''}`
       : 'Asosiy film';
     const resolution=metadata.width && metadata.height
-      ? `${metadata.width}×${metadata.height} (${Math.max(360,Math.min(metadata.width,metadata.height))}p)`
+      ? `${metadata.width}×${metadata.height}`
       : data.quality;
     const archiveCaption=fitCaptionLines([
       `🎬 <b>${escapeHtml(item.title)}</b>`,
