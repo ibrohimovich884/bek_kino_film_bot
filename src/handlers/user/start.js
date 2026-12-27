@@ -8,10 +8,12 @@ module.exports = function registerStartHandler({ bot, userRepository, checkSubsc
         username: ctx.from.username
       });
     }
-    if (ctx.startPayload && /^\d{1,8}$/.test(ctx.startPayload)) {
-      if (!(await checkSubscription(ctx,ctx.startPayload))) return;
-      return search(ctx,ctx.startPayload);
+
+    if (ctx.startPayload && /^\\d{1,8}$/.test(ctx.startPayload)) {
+      if (!(await checkSubscription(ctx, ctx.startPayload))) return;
+      return search(ctx, ctx.startPayload);
     }
+
     if (!(await checkSubscription(ctx))) return;
     return sendHome(ctx);
   });
