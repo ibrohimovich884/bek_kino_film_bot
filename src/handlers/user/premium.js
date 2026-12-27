@@ -50,7 +50,9 @@ module.exports = function registerPremiumHandlers({ bot, premiumRepository, conf
   });
 
   function parseOrder(payload, userId, currency, amount) {
-    const [kind, key, owner] = String(payload).split(':');
+    const parts = String(payload).split(':');
+    if (parts.length !== 3) return null;
+    const [kind, key, owner] = parts;
     const plan = Object.hasOwn(PLANS, key) ? PLANS[key] : null;
     if (kind !== 'premium' || !plan || Number(owner) !== userId) return null;
     if (currency !== 'XTR' || amount !== plan.stars) return null;
