@@ -68,7 +68,7 @@ test('referral deep link is recorded only for a first-time user', async () => {
 
 test('self-referral link is passed to service, which rejects it safely', async () => {
   const s = setup({ allowed: false, isNewUser: true });
-  const ctx = { from: { id: 22 }, startPayload: 'ref_22' };
+  const ctx = { from: { id: 12345 }, startPayload: 'ref_12345' };
   await s.handler(ctx);
   assert.equal(s.calls.some(c => c[0] === 'invite'), true);
 });
