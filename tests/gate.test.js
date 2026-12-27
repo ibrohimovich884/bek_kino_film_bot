@@ -46,7 +46,7 @@ test('subscription check grants access and resumes the original content code', a
   const s = setup({ subscribed: true });
   const ctx = context();
   await invoke(s.actions, 'subscription:check:1234', ctx);
-  assert.deepEqual(s.calls, [['search', ctx, '1234']]);
+  assert.deepEqual(s.calls, [['completeReferral', ctx], ['search', ctx, '1234']]);
   assert.equal(ctx.calls[0][1], 'Obuna tasdiqlandi');
 });
 
@@ -62,7 +62,7 @@ test('subscription check without content code opens the home menu', async () => 
   const s = setup({ subscribed: true });
   const ctx = context();
   await invoke(s.actions, 'subscription:check', ctx);
-  assert.deepEqual(s.calls, [['home', ctx]]);
+  assert.deepEqual(s.calls, [['completeReferral', ctx], ['home', ctx]]);
 });
 
 test('free continuation rechecks membership and never bypasses the channel gate', async () => {
@@ -76,7 +76,7 @@ test('free continuation resumes only after membership is confirmed', async () =>
   const s = setup({ subscribed: true });
   const ctx = context();
   await invoke(s.actions, 'subscription:free:77', ctx);
-  assert.deepEqual(s.calls, [['search', ctx, '77']]);
+  assert.deepEqual(s.calls, [['completeReferral', ctx], ['search', ctx, '77']]);
 });
 
 test('skip screen keeps the existing button wording and offers free or Premium paths', async () => {
