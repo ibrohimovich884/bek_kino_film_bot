@@ -2,13 +2,13 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createReferralService } = require('../src/services/referralService');
 
-function setup({ member = true } = {}) {
+function setup({ member = true, pendingActivation = true } = {}) {
   const calls = [];
   const repo = {
     async createPending(data) { calls.push(['createPending', data]); return { status: 'pending' }; },
     async activatePending(id) {
       calls.push(['activatePending', id]);
-      return calls.find(c => c[0] === 'activatePending') ? { inviter_user_id: 10, expires_at: new Date() } : null;
+      return pendingActivation ? { inviter_user_id: 10, expires_at: new Date() } : null;
     },
     async suspendByReferredUser(id) {
       calls.push(['suspend', id]);
@@ -71,7 +71,7 @@ test('leaving a required channel suspends the reward and sends the requested war
 });
 
 test('rejoining all required channels reactivates the remaining reward time', async () => {
-  const h = setup();
+  const h = setup({ pendingActivation: false });
   const ctx = { update: { chat_member: {
     chat: { id: -1001 },
     new_chat_member: { user: { id: 20 }, status: 'member' }
