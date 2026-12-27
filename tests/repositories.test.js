@@ -73,11 +73,12 @@ test('user, rating, favorites and history repositories preserve identifiers as p
   await history.clearByUser(101);
   await history.recordView(12, 101);
 
-  assert.equal(pool.calls.length, 16);
+  assert.equal(pool.calls.length, 17);
   assert.deepEqual(pool.calls[0].params, [101, 'Test', 'test']);
-  assert.deepEqual(pool.calls[2].params, [101]);
-  assert.deepEqual(pool.calls[3].params, [101, 12, '12345678', true]);
-  assert.deepEqual(pool.calls[7].params, [12, 101, 5]);
-  assert.deepEqual(pool.calls[15].params, [101, 12]);
+  assert.deepEqual(pool.calls[1].params, [101, 'Test', 'test']);
+  assert.deepEqual(pool.calls[3].params, [101]);
+  assert.deepEqual(pool.calls[4].params, [101, 12, '12345678', true]);
+  assert.deepEqual(pool.calls[8].params, [12, 101, 5]);
+  assert.deepEqual(pool.calls[16].params, [101, 12]);
   assert.ok(pool.calls.every(call => Array.isArray(call.params)));
 });
