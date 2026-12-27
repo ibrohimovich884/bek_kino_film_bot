@@ -237,7 +237,7 @@ bot.command('cancel',async ctx=>{
 
 bot.command('editmeta',async ctx=>{
   if(!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
-  const code=ctx.message.text.trim().split(/\\s+/)[1];
+  const code=ctx.message.text.trim().split(/\s+/)[1];
   if(!code) return ctx.reply('Foydalanish: /editmeta KOD');
   const found=await pool.query('SELECT id,title FROM contents WHERE code=$1',[code]);
   if(!found.rowCount) return ctx.reply('Kontent kodi topilmadi.');
