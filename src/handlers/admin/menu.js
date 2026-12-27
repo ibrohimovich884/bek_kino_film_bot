@@ -24,6 +24,7 @@ module.exports = function registerAdminMenuHandlers({ bot, isAdmin, adminMenuKey
 📢 <b>Katalog va tekshiruv</b>
 /publish KOD — katalog postini yangilash yoki joylash
 /checkchannels — kanal huquqlarini tekshirish
+/channels — majburiy obuna kanallarini qo‘shish va o‘chirish
 
 📊 <b>Nazorat</b>
 /stats — statistika va to‘liq yuklangan kinolar ro‘yxati

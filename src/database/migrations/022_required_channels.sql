@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS required_channels (
+  chat_id BIGINT PRIMARY KEY,
+  url TEXT NOT NULL,
+  title TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

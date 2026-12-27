@@ -20,6 +20,9 @@ const { createAdminStatsRepository } = require('./repositories/adminStatsReposit
 const { createAdminLoginStore } = require('./repositories/adminLoginStore');
 const { createPremiumRepository } = require('./repositories/premiumRepository');
 const registerPremiumHandlers = require('./handlers/user/premium');
+const { createChannelRepository } = require('./repositories/channelRepository');
+const registerGateHandlers = require('./handlers/user/gate');
+const registerAdminChannelHandlers = require('./handlers/admin/channels');
 const registerFavoriteHandlers = require('./handlers/user/favorites');
 const registerRatingHandlers = require('./handlers/user/rating');
 const createUserContentService = require('./services/userContentService');
@@ -49,7 +52,8 @@ const adminAuthRepository = createAdminAuthRepository(pool);
 const adminCatalogRepository = createAdminCatalogRepository(pool);
 const adminStatsRepository = createAdminStatsRepository(pool);
 const premiumRepository = createPremiumRepository(pool);
-const { subscribed, checkSubscription } = createSubscriptionService({ config, Markup, premiumRepository });
+const channelRepository = createChannelRepository(pool);
+const { subscribed, checkSubscription, showChannels } = createSubscriptionService({ Markup, premiumRepository, channelRepository });
 const { contentByCode, publishCatalog } = createCatalogService({
   contentRepository, mediaRepository, config, bot, Markup, escapeHtml, fitCaptionLines
 });
@@ -111,10 +115,12 @@ const adminCatalog = registerAdminCatalogHandlers({ bot, adminCatalogRepository,
 const { channelDiagnostics } = adminCatalog;
 const adminStats = registerAdminStatsHandlers({ bot, adminStatsRepository, Markup, isAdmin, escapeHtml });
 
+const { handleChannelText } = registerAdminChannelHandlers({ bot, channelRepository, adminSessions, Markup, isAdmin });
+registerGateHandlers({ bot, subscribed, showChannels, search, sendHome, Markup });
 registerFavoriteHandlers({ bot, favoriteRepository, historyRepository, checkSubscription, Markup });
 registerRatingHandlers({ bot, ratingRepository, checkSubscription, escapeHtml });
 registerStartHandler({ bot, userRepository, checkSubscription, search, sendHome });
-registerUserMenuHandlers({ bot, checkSubscription, subscribed, sendHome, homeKeyboard });
+registerUserMenuHandlers({ bot, checkSubscription, sendHome, homeKeyboard });
 registerUserProfileHandlers({ bot, userRepository, historyRepository, checkSubscription, Markup, escapeHtml });
 registerCatalogBrowseHandlers({ bot, contentRepository, checkSubscription, Markup, homeKeyboard });
 registerContentDetailsHandlers({ bot, contentRepository, checkSubscription, Markup, search, catalogNotFound, showVariants, showContent });
@@ -156,6 +162,8 @@ bot.on('text',async(ctx,next)=>{
     const s=await adminSession(ctx.from.id);
     if (s) {
       const value=ctx.message.text.trim();
+      const channelResult=await handleChannelText(ctx,s,value);
+      if (channelResult!==undefined) return channelResult;
       const missingResult=await handleMissingText(ctx,s,value);
       if (missingResult!==undefined) return missingResult;
       const wizardResult=await handleAdminWizardText(ctx,s,value);
@@ -177,4 +185,7 @@ bot.catch((error,ctx)=>{
   if (ctx?.reply) ctx.reply('Xatolik yuz berdi. Keyinroq urinib ko‘ring.').catch(()=>{});
 });
 const loadAdminLogins = () => adminUsers.load();
-module.exports = { bot, channelDiagnostics, initializeAdminPassword, loadAdminLogins };
+const importSubscriptionChannel = () => channelRepository.importFromEnv({
+  chatId: config.subscriptionChannelId, url: config.subscriptionUrl
+});
+module.exports = { bot, channelDiagnostics, initializeAdminPassword, loadAdminLogins, importSubscriptionChannel };

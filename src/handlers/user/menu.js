@@ -1,7 +1,7 @@
 // Foydalanuvchi menyusi, yordam va obuna tekshiruvi.
 const { Markup } = require('telegraf');
 
-module.exports = function registerUserMenuHandlers({ bot, checkSubscription, subscribed, sendHome, homeKeyboard }) {
+module.exports = function registerUserMenuHandlers({ bot, checkSubscription, sendHome, homeKeyboard }) {
   const searchPrompt = '🔢 Kino kodini yuboring (1–8 raqam).';
 
   bot.command('help', async ctx => {
@@ -65,13 +65,5 @@ module.exports = function registerUserMenuHandlers({ bot, checkSubscription, sub
       parse_mode: 'HTML',
       ...Markup.inlineKeyboard([[Markup.button.callback('🏠 Bosh menyu', 'home')]])
     });
-  });
-
-  bot.action('subscription:check', async ctx => {
-    if (await subscribed(ctx)) {
-      await ctx.answerCbQuery('Obuna tasdiqlandi');
-      return ctx.reply('✅ Endi kino kodini yuboring.');
-    }
-    return ctx.answerCbQuery('Obuna aniqlanmadi.', { show_alert: true });
   });
 };

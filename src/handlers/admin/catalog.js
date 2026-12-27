@@ -100,8 +100,7 @@ bot.command('publish',async ctx=>{
 async function channelDiagnostics() {
   const checks = [
     ['Arxiv kanali', config.archiveChannelId, true],
-    ['Katalog kanali', config.catalogChannelId, false],
-    ['Obuna kanali', config.subscriptionChannelId, false]
+    ['Katalog kanali', config.catalogChannelId, false]
   ];
   const lines = [];
   for (const [label, chatId, mustBeAdmin] of checks) {
@@ -120,6 +119,7 @@ async function channelDiagnostics() {
       lines.push(`❌ ${label}: tekshirib bo‘lmadi — ${error.description || error.message}`);
     }
   }
+  lines.push('ℹ️ Majburiy obuna kanallari: /channels');
   return lines.join('\n');
 }
 

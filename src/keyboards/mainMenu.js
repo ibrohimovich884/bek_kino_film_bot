@@ -36,6 +36,7 @@ function adminMenuKeyboard() {
       Markup.button.callback('🧰 Buyruqlar', 'admin:commands')
     ],
     [Markup.button.callback('🎯 Yetishmayotgan qismlar', 'admin:missing')],
+    [Markup.button.callback('📢 Obuna kanallari', 'admin:channels')],
     [Markup.button.callback('🚪 Admin rejimidan chiqish', 'admin:logout')]
   ]);
 }

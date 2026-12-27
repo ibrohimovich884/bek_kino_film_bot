@@ -12,7 +12,7 @@ Node.js + Telegraf + PostgreSQL asosidagi kino/serial Telegram bot.
 6. `ADMIN_PASSWORD` ga 8–64 belgili admin parolini kiriting. Botga shaxsiy chatda `/admin` yuborib kirasiz.
 7. Botni arxiv kanaliga administrator qiling (videoni ko‘chirish uchun).
 8. Katalog kanalidan foydalansangiz, botga post yuborish huquqini bering.
-9. Majburiy obuna kanalidan foydalansangiz, botga administrator huquqini bering.
+9. Majburiy obuna kanallari admin paneldagi “📢 Obuna kanallari” (`/channels`) orqali qo‘shiladi; bot har bir kanalda administrator bo‘lishi shart. Eski `SUBSCRIPTION_CHANNEL_ID` + `SUBSCRIPTION_URL` birinchi ishga tushirishda bir marta ko‘chiriladi.
 10. `npm start` bilan ishga tushiring.
 
 ## Render (bepul Web Service)
