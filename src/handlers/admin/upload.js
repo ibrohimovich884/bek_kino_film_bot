@@ -152,7 +152,7 @@ bot.action(/^uploadunit:(\d+)$/,async ctx=>{
     );
     const languageLabel={Uzbek:'O‘zbekcha',English:'Inglizcha',Russian:'Ruscha',Turkish:'Turkcha'}[language] || language;
     const qualityHint=requiredQuality ? ' Sifat 720p bo‘lishi shart.' : allowedQualities ? ' Sifat 360p yoki 480p bo‘lishi shart.' : '';
-    return ctx.reply(`🌐 Til avtomatik tanlandi: ${languageLabel}.${qualityHint} Endi videoni yuboring; sifatini bot aniqlaydi.`);
+    return ctx.reply(`🌐 Til avtomatik tanlandi: ${languageLabel}.${qualityHint} Endi videoni yuboring; sifatini tasdiqlaysiz.`);
   }
   await pool.query("UPDATE admin_sessions SET step='upload_language',data=data || $2::jsonb,updated_at=NOW() WHERE telegram_user_id=$1",
     [ctx.from.id,JSON.stringify({unit_id:unitId})]);
@@ -170,7 +170,7 @@ bot.action(/^uploadlang:(Uzbek|Russian|English|Turkish)$/,async ctx=>{
   if (!s || s.step!=='upload_language') return ctx.reply('Upload jarayoni topilmadi. /upload ni qayta yuboring.');
   await pool.query("UPDATE admin_sessions SET step='upload_video',data=data || $2::jsonb,updated_at=NOW() WHERE telegram_user_id=$1",
     [ctx.from.id,JSON.stringify({language:ctx.match[1]})]);
-  return ctx.reply('Endi videoni video sifatida yuboring (document/fayl ko‘rinishida emas). Bot sifat va davomiylikni Telegram ma’lumotlaridan avtomatik aniqlaydi; sifatni aniqlay olmasa, sizdan so‘raydi.');
+  return ctx.reply('Endi videoni video sifatida yuboring (document/fayl ko‘rinishida emas). Bot sifatni aniqlab, sizdan tasdiqlashni so‘raydi.');
 });
 
 async function completeUpload(ctx,session,messageId,bytes,metadata={}) {
@@ -327,17 +327,41 @@ async function handleUploadVideo(ctx) {
   }
   const bytes=Number(file.file_size || 0) || null;
   const quality=detectVideoQuality(msg,file);
-  if (!quality) {
-    const data={...s.data,pending_message_id:msg.message_id,pending_file_size:bytes,pending_metadata:extractVideoMetadata(msg,file)};
-    await pool.query("UPDATE admin_sessions SET step='upload_quality',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",
-      [ctx.from.id,JSON.stringify(data)]);
-    return ctx.reply('Videoning sifatini avtomatik aniqlay olmadim. Sifatini yuboring (masalan: 480p, 720p, 1080p). Videoni qayta yuborishingiz shart emas.');
-  }
-  const data={...s.data,quality};
-  await pool.query("UPDATE admin_sessions SET step='upload_video',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",
+  // Aniqlash xato bo'lishi mumkin, shuning uchun sifat har doim admin tasdig'idan o'tadi.
+  const data={...s.data,quality,pending_message_id:msg.message_id,pending_file_size:bytes,pending_metadata:extractVideoMetadata(msg,file)};
+  await pool.query("UPDATE admin_sessions SET step='upload_quality',data=$2,updated_at=NOW() WHERE telegram_user_id=$1",
     [ctx.from.id,JSON.stringify(data)]);
-  return completeUpload(ctx,{...s,data},msg.message_id,bytes,extractVideoMetadata(msg,file));
+  const id=msg.message_id;
+  const rows=[];
+  if (quality) rows.push([Markup.button.callback(`✅ Tasdiqlash (${quality})`,`uploadquality:${id}:${quality}`)]);
+  rows.push(['360p','480p','720p','1080p'].map(q=>Markup.button.callback(q,`uploadquality:${id}:${q}`)));
+  rows.push([Markup.button.callback('❌ Bekor qilish','uploadcancel')]);
+  return ctx.reply(
+    quality ? `🎞 Bu film ${quality}. Tasdiqlang yoki to‘g‘ri sifatni tanlang:` : '🎞 Sifatni aniqlay olmadim. Tanlang:',
+    Markup.inlineKeyboard(rows));
 }
+
+bot.action(/^uploadquality:(\d+):(360p|480p|720p|1080p)$/,async ctx=>{
+  if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q',{show_alert:true});
+  const [,messageId,quality]=ctx.match;
+  const s=await adminSession(ctx.from.id);
+  if (!s || s.step!=='upload_quality' || String(s.data.pending_message_id)!==messageId) {
+    return ctx.answerCbQuery('Bu tugma eskirgan.',{show_alert:true});
+  }
+  const {requiredQuality,allowedQualities}=s.data;
+  if ((requiredQuality && quality!==requiredQuality) || (Array.isArray(allowedQualities) && !allowedQualities.includes(quality))) {
+    return ctx.answerCbQuery(`Bu bo‘lim uchun ${requiredQuality || allowedQualities.join(' yoki ')} kerak.`,{show_alert:true});
+  }
+  // Tugma ikki marta bosilsa, video faqat bir marta saqlanadi.
+  const claimed=await pool.query(
+    "UPDATE admin_sessions SET step='upload_video',data=data || $2::jsonb,updated_at=NOW() WHERE telegram_user_id=$1 AND step='upload_quality' AND data->>'pending_message_id'=$3 RETURNING data",
+    [ctx.from.id,JSON.stringify({quality}),messageId]);
+  if (!claimed.rowCount) return ctx.answerCbQuery('Allaqachon saqlanmoqda.');
+  await ctx.answerCbQuery(`Tanlandi: ${quality}`);
+  await ctx.editMessageText(`🎞 Sifat: ${quality} ✅`).catch(()=>{});
+  const data=claimed.rows[0].data;
+  return completeUpload(ctx,{...s,data},Number(messageId),data.pending_file_size || null,data.pending_metadata || {});
+});
 
 // Telegram video va video-fayl xabarlarini upload jarayoniga ulash.
 // Bu handlerlar bo'lmasa, yuqoridagi funksiya hech qachon chaqirilmaydi.
