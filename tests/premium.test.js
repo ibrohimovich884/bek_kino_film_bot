@@ -66,3 +66,21 @@ test('successful payment rejects an amount that does not match its plan', async 
   assert.equal(grants, 0);
   assert.match(replies[0], /To‘lov olindi/);
 });
+
+test('successful payment rejects malformed payloads with extra fields', async () => {
+  let grants = 0;
+  const handler = setup({ async grant() { grants++; } }).get('successful_payment');
+  const replies = [];
+  await handler({
+    from: { id: 7 },
+    message: { successful_payment: {
+      invoice_payload: 'premium:month:7:extra',
+      currency: 'XTR',
+      total_amount: 2,
+      telegram_payment_charge_id: 'charge-malformed'
+    } },
+    reply: async message => replies.push(message)
+  });
+  assert.equal(grants, 0);
+  assert.match(replies[0], /To‘lov olindi/);
+});
