@@ -50,7 +50,9 @@ module.exports = function registerPremiumHandlers({ bot, premiumRepository, conf
   });
 
   function parseOrder(payload, userId, currency, amount) {
-    const [kind, key, owner] = String(payload).split(':');
+    const parts = String(payload).split(':');
+    if (parts.length !== 3) return null;
+    const [kind, key, owner] = parts;
     const plan = Object.hasOwn(PLANS, key) ? PLANS[key] : null;
     if (kind !== 'premium' || !plan || Number(owner) !== userId) return null;
     if (currency !== 'XTR' || amount !== plan.stars) return null;
@@ -68,12 +70,18 @@ module.exports = function registerPremiumHandlers({ bot, premiumRepository, conf
 
   bot.on('successful_payment', async ctx => {
     const payment = ctx.message.successful_payment;
-    // Pul allaqachon yechilgan: narx keyin o'zgargan bo'lsa ham tarif payload bo'yicha beriladi.
-    const key = String(payment.invoice_payload).split(':')[1];
-    const plan = Object.hasOwn(PLANS, key) ? PLANS[key] : null;
     const chargeId = payment.telegram_payment_charge_id;
     try {
-      if (!plan) throw new Error('Unknown plan: ' + payment.invoice_payload);
+      // successful_payment ham webhook kabi qayta yuborilishi mumkin; grantdan oldin
+      // foydalanuvchi, tarif, valyuta va haqiqiy to'langan summa tekshiriladi.
+      const order = parseOrder(
+        payment.invoice_payload,
+        ctx.from.id,
+        payment.currency,
+        payment.total_amount
+      );
+      if (!order) throw new Error('Invalid successful payment order: ' + payment.invoice_payload);
+      const { key, plan } = order;
       const until = await premiumRepository.grant({
         chargeId, telegramUserId: ctx.from.id, plan: key, stars: payment.total_amount, days: plan.days
       });
