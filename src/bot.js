@@ -19,6 +19,8 @@ const { createAdminCatalogRepository } = require('./repositories/adminCatalogRep
 const { createAdminStatsRepository } = require('./repositories/adminStatsRepository');
 const { createAdminLoginStore } = require('./repositories/adminLoginStore');
 const { createPremiumRepository } = require('./repositories/premiumRepository');
+const { createReferralRepository } = require('./repositories/referralRepository');
+const { createReferralService } = require('./services/referralService');
 const registerPremiumHandlers = require('./handlers/user/premium');
 const { createChannelRepository } = require('./repositories/channelRepository');
 const registerGateHandlers = require('./handlers/user/gate');
@@ -53,7 +55,14 @@ const adminCatalogRepository = createAdminCatalogRepository(pool);
 const adminStatsRepository = createAdminStatsRepository(pool);
 const premiumRepository = createPremiumRepository(pool);
 const channelRepository = createChannelRepository(pool);
-const { subscribed, checkSubscription, showChannels } = createSubscriptionService({ Markup, premiumRepository, channelRepository });
+const referralRepository = createReferralRepository(pool);
+const { subscribed, checkSubscription, showChannels, channelsSubscribedForUser } = createSubscriptionService({ Markup, premiumRepository, channelRepository });
+const referralService = createReferralService({ bot, referralRepository, channelRepository, channelsSubscribedForUser, Markup });
+const checkSubscriptionWithReferral = async (ctx, code) => {
+  const allowed = await checkSubscription(ctx, code);
+  if (allowed) await referralService.completePending(ctx);
+  return allowed;
+};
 const { contentByCode, publishCatalog } = createCatalogService({
   contentRepository, mediaRepository, config, bot, Markup, escapeHtml, fitCaptionLines
 });
@@ -116,16 +125,27 @@ const { channelDiagnostics } = adminCatalog;
 const adminStats = registerAdminStatsHandlers({ bot, adminStatsRepository, Markup, isAdmin, escapeHtml });
 
 const { handleChannelText } = registerAdminChannelHandlers({ bot, channelRepository, adminSessions, Markup, isAdmin });
-registerGateHandlers({ bot, subscribed, showChannels, search, sendHome, Markup });
-registerFavoriteHandlers({ bot, favoriteRepository, historyRepository, checkSubscription, Markup });
-registerRatingHandlers({ bot, ratingRepository, checkSubscription, escapeHtml });
-registerStartHandler({ bot, userRepository, checkSubscription, search, sendHome });
-registerUserMenuHandlers({ bot, checkSubscription, sendHome, homeKeyboard });
-registerUserProfileHandlers({ bot, userRepository, historyRepository, checkSubscription, Markup, escapeHtml });
-registerCatalogBrowseHandlers({ bot, contentRepository, checkSubscription, Markup, homeKeyboard });
-registerContentDetailsHandlers({ bot, contentRepository, checkSubscription, Markup, search, catalogNotFound, showVariants, showContent });
-registerContentVideoHandlers({ bot, checkSubscription, sendVariant, mediaRepository, premiumRepository, Markup, isAdmin });
+registerGateHandlers({ bot, subscribed, showChannels, search, sendHome, Markup, completePendingReferral: referralService.completePending });
+registerFavoriteHandlers({ bot, favoriteRepository, historyRepository, checkSubscription: checkSubscriptionWithReferral, Markup });
+registerRatingHandlers({ bot, ratingRepository, checkSubscription: checkSubscriptionWithReferral, escapeHtml });
+registerStartHandler({ bot, userRepository, checkSubscription: checkSubscriptionWithReferral, search, sendHome, registerInvite: referralService.registerInvite });
+registerUserMenuHandlers({ bot, checkSubscription: checkSubscriptionWithReferral, sendHome, homeKeyboard });
+registerUserProfileHandlers({ bot, userRepository, historyRepository, checkSubscription: checkSubscriptionWithReferral, Markup, escapeHtml });
+registerCatalogBrowseHandlers({ bot, contentRepository, checkSubscription: checkSubscriptionWithReferral, Markup, homeKeyboard });
+registerContentDetailsHandlers({ bot, contentRepository, checkSubscription: checkSubscriptionWithReferral, Markup, search, catalogNotFound, showVariants, showContent });
+registerContentVideoHandlers({ bot, checkSubscription: checkSubscriptionWithReferral, sendVariant, mediaRepository, premiumRepository, Markup, isAdmin });
 registerPremiumHandlers({ bot, premiumRepository, config, Markup, isAdmin });
+bot.command('invite', async ctx => {
+  if (!(await checkSubscriptionWithReferral(ctx))) return;
+  return referralService.showInvite(ctx);
+});
+bot.action('home:invite', async ctx => {
+  await ctx.answerCbQuery();
+  if (!(await checkSubscriptionWithReferral(ctx))) return;
+  return referralService.showInvite(ctx, true);
+});
+bot.on('chat_member', ctx => referralService.handleMembershipUpdate(ctx));
+bot.on('my_chat_member', ctx => referralService.handleMembershipUpdate(ctx));
 bot.action('noop',ctx=>ctx.answerCbQuery('Bu tugma hozircha faol emas.'));
 
 bot.on('photo',async(ctx,next)=>{
