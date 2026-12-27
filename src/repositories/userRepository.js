@@ -36,12 +36,40 @@ function createUserRepository(pool) {
          COALESCE(u.started_at, u.first_seen_at) AS joined_at,
          u.last_seen_at,
          u.start_count,
-         (SELECT COUNT(*)::int FROM user_watch_history h
-          WHERE h.telegram_user_id=u.telegram_user_id) AS watched_count,
-         (SELECT COALESCE(SUM(h.view_count),0)::int FROM user_watch_history h
-          WHERE h.telegram_user_id=u.telegram_user_id) AS total_views,
+         (SELECT COUNT(DISTINCT e.content_id)::int FROM content_view_events e
+          WHERE e.telegram_user_id=u.telegram_user_id) AS watched_count,
+         (SELECT COUNT(*)::int FROM content_view_events e
+          WHERE e.telegram_user_id=u.telegram_user_id) AS total_views,
          (SELECT COUNT(*)::int FROM user_favorites f
           WHERE f.telegram_user_id=u.telegram_user_id) AS favorites_count,
+         (SELECT COALESCE(ARRAY_AGG(g.genre_name ORDER BY g.favorite_count DESC,g.genre_name),ARRAY[]::text[])
+          FROM (
+            SELECT cat.name AS genre_name,COUNT(DISTINCT f.content_id)::int AS favorite_count
+            FROM user_favorites f
+            JOIN content_categories cc ON cc.content_id=f.content_id
+            JOIN categories cat ON cat.id=cc.category_id
+            WHERE f.telegram_user_id=u.telegram_user_id
+            GROUP BY cat.name
+            ORDER BY favorite_count DESC,cat.name
+            LIMIT 3
+          ) g) AS favorite_genres,
+         CASE
+           WHEN EXISTS (SELECT 1 FROM subscriptions s WHERE s.telegram_user_id=u.telegram_user_id AND s.expires_at>NOW())
+             OR EXISTS (SELECT 1 FROM referrals r WHERE r.inviter_user_id=u.telegram_user_id AND r.status='active' AND r.expires_at>NOW())
+           THEN 'premium' ELSE 'free'
+         END AS subscription_type,
+         CASE
+           WHEN EXISTS (SELECT 1 FROM subscriptions s WHERE s.telegram_user_id=u.telegram_user_id AND s.expires_at>NOW())
+             AND EXISTS (SELECT 1 FROM referrals r WHERE r.inviter_user_id=u.telegram_user_id AND r.status='active' AND r.expires_at>NOW())
+           THEN 'mixed'
+           WHEN EXISTS (SELECT 1 FROM subscriptions s WHERE s.telegram_user_id=u.telegram_user_id AND s.expires_at>NOW())
+           THEN 'payment'
+           WHEN EXISTS (SELECT 1 FROM referrals r WHERE r.inviter_user_id=u.telegram_user_id AND r.status='active' AND r.expires_at>NOW())
+           THEN 'referral'
+           ELSE NULL
+         END AS subscription_source,
+         (SELECT COUNT(*)::int FROM user_subscription_events e
+          WHERE e.telegram_user_id=u.telegram_user_id) AS subscription_event_count,
          (SELECT COUNT(*)::int FROM content_ratings r
           WHERE r.telegram_user_id=u.telegram_user_id) AS ratings_count,
          (SELECT ROUND(AVG(r.rating)::numeric,1) FROM content_ratings r
