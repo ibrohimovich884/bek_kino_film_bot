@@ -30,8 +30,7 @@ function createPremiumRepository(pool) {
 
   async function grant({ chargeId, telegramUserId, plan, stars, days }) {
     return transaction(async client => {
-      // A user can receive multiple distinct successful payments concurrently.
-      // Serialize grants per Telegram user before checking the existing expiry.
+      // Serialize concurrent successful grants for the same Telegram user.
       await client.query(
         'SELECT pg_advisory_xact_lock(7002, hashtext($1::text))',
         [String(telegramUserId)]
@@ -44,10 +43,9 @@ function createPremiumRepository(pool) {
       );
 
       if (!payment.rowCount) {
-        // Telegram may redeliver successful_payment. It is idempotent only when
-        // the charge still belongs to exactly the same user and order details.
+        // Telegram may redeliver successful_payment. Accept only the same unpaid charge.
         const existing = await client.query(
-          'SELECT telegram_user_id,plan,stars,days FROM payments WHERE charge_id=$1 FOR UPDATE',
+          'SELECT telegram_user_id,plan,stars,days,refunded_at FROM payments WHERE charge_id=$1 FOR UPDATE',
           [chargeId]
         );
         const saved = existing.rows[0];
@@ -57,6 +55,9 @@ function createPremiumRepository(pool) {
             Number(saved.stars) !== Number(stars) ||
             Number(saved.days) !== Number(days)) {
           throw new Error('Payment charge ID already exists with different order details');
+        }
+        if (saved.refunded_at) {
+          throw new Error('Payment charge ID has already been refunded');
         }
       } else {
         const previous = await client.query(
