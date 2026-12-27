@@ -19,6 +19,9 @@ function homeKeyboard() {
       Markup.button.callback('🕘 Ko‘rish tarixi', 'home:history')
     ],
     [
+      Markup.button.callback('🤝 Do‘st taklif qilish', 'home:invite')
+    ],
+    [
       Markup.button.callback('⭐ Premium', 'home:premium'),
       Markup.button.callback('ℹ️ Yordam', 'home:help')
     ]
