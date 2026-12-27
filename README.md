@@ -27,6 +27,14 @@ Node.js + Telegraf + PostgreSQL asosidagi kino/serial Telegram bot.
 
 Bot ishga tushganda `src/database/migrations/` ichidagi versiyalangan SQL migratsiyalarni avtomatik bajaradi. Qo‘llangan migratsiyalar `schema_migrations` jadvalida saqlanadi.
 
+## Premium obuna (Telegram Stars)
+
+- Bepul: kuniga 3 ta kino (Toshkent vaqti). Bugun olingan kinoni qayta olish sanalmaydi.
+- Premium: 30 kun — 2 ⭐, 90 kun — 5 ⭐; cheksiz kino, majburiy kanal obunasisiz. Avtomatik yangilanmaydi.
+- Narx va limit: `src/services/premiumPlans.js`.
+- Foydalanuvchi: `/premium`, `/terms`, `/paysupport`. Admin: `/refund TOLOV_KODI`.
+- `SUPPORT_USERNAME` ga to‘lov bo‘yicha murojaat qabul qiladigan username kiriting.
+
 ## Admin buyruqlari
 
 Buyruqlar bot bilan shaxsiy chatda, avval `/admin` orqali admin rejimiga kirgandan keyin ishlatiladi.

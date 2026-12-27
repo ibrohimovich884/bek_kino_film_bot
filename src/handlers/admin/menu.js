@@ -19,6 +19,7 @@ module.exports = function registerAdminMenuHandlers({ bot, isAdmin, adminMenuKey
 /upload — video yuklash yoki yangi qismga video biriktirish
 /missing — yetishmayotgan poster, ma’lumot, til va sifatlarni ko‘rish hamda to‘ldirish
 /delete KOD — kontentni arxivlash va katalog postini olib tashlash
+/refund TOLOV_KODI — Stars to‘lovini qaytarish
 
 📢 <b>Katalog va tekshiruv</b>
 /publish KOD — katalog postini yangilash yoki joylash

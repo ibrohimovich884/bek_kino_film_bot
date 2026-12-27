@@ -18,6 +18,8 @@ const { createAdminAuthRepository } = require('./repositories/adminAuthRepositor
 const { createAdminCatalogRepository } = require('./repositories/adminCatalogRepository');
 const { createAdminStatsRepository } = require('./repositories/adminStatsRepository');
 const { createAdminLoginStore } = require('./repositories/adminLoginStore');
+const { createPremiumRepository } = require('./repositories/premiumRepository');
+const registerPremiumHandlers = require('./handlers/user/premium');
 const registerFavoriteHandlers = require('./handlers/user/favorites');
 const registerRatingHandlers = require('./handlers/user/rating');
 const createUserContentService = require('./services/userContentService');
@@ -46,7 +48,8 @@ const historyRepository = createHistoryRepository(pool);
 const adminAuthRepository = createAdminAuthRepository(pool);
 const adminCatalogRepository = createAdminCatalogRepository(pool);
 const adminStatsRepository = createAdminStatsRepository(pool);
-const { subscribed, checkSubscription } = createSubscriptionService({ config, Markup });
+const premiumRepository = createPremiumRepository(pool);
+const { subscribed, checkSubscription } = createSubscriptionService({ config, Markup, premiumRepository });
 const { contentByCode, publishCatalog } = createCatalogService({
   contentRepository, mediaRepository, config, bot, Markup, escapeHtml, fitCaptionLines
 });
@@ -115,7 +118,8 @@ registerUserMenuHandlers({ bot, checkSubscription, subscribed, sendHome, homeKey
 registerUserProfileHandlers({ bot, userRepository, historyRepository, checkSubscription, Markup, escapeHtml });
 registerCatalogBrowseHandlers({ bot, contentRepository, checkSubscription, Markup, homeKeyboard });
 registerContentDetailsHandlers({ bot, contentRepository, checkSubscription, Markup, search, catalogNotFound, showVariants, showContent });
-registerContentVideoHandlers({ bot, checkSubscription, sendVariant });
+registerContentVideoHandlers({ bot, checkSubscription, sendVariant, mediaRepository, premiumRepository, Markup, isAdmin });
+registerPremiumHandlers({ bot, premiumRepository, config, Markup, isAdmin });
 bot.action('noop',ctx=>ctx.answerCbQuery('Bu tugma hozircha faol emas.'));
 
 bot.on('photo',async(ctx,next)=>{

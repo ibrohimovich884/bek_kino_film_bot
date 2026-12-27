@@ -1,6 +1,12 @@
-function createSubscriptionService({ config, Markup }) {
+function createSubscriptionService({ config, Markup, premiumRepository }) {
   async function subscribed(ctx) {
     if (!config.subscriptionChannelId) return true;
+    // Premium foydalanuvchidan kanalga obuna talab qilinmaydi.
+    try {
+      if (await premiumRepository?.getActiveUntil(ctx.from.id)) return true;
+    } catch (error) {
+      console.error('Premium check:', error.message);
+    }
     try {
       const member = await ctx.telegram.getChatMember(config.subscriptionChannelId, ctx.from.id);
       return ['creator', 'administrator', 'member'].includes(member.status)

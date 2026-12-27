@@ -21,5 +21,6 @@ module.exports = {
   subscriptionChannelId: optionalId('SUBSCRIPTION_CHANNEL_ID'),
   subscriptionUrl: process.env.SUBSCRIPTION_URL || '',
   botUsername: (process.env.BOT_USERNAME || '').replace(/^@/, ''),
+  supportUsername: (process.env.SUPPORT_USERNAME || '').replace(/^@/, ''),
   adminPassword: process.env.ADMIN_PASSWORD || ''
 };

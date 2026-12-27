@@ -18,7 +18,10 @@ function homeKeyboard() {
       Markup.button.callback('👤 Mening profilim', 'home:profile'),
       Markup.button.callback('🕘 Ko‘rish tarixi', 'home:history')
     ],
-    [Markup.button.callback('ℹ️ Yordam', 'home:help')]
+    [
+      Markup.button.callback('⭐ Premium', 'home:premium'),
+      Markup.button.callback('ℹ️ Yordam', 'home:help')
+    ]
   ]);
 }
 

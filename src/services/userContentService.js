@@ -172,7 +172,8 @@ async function sendRatingPrompt(ctx,contentId) {
 async function sendVariant(ctx,variantId) {
   const item=await mediaRepository.findAvailableForDelivery(variantId);
   if (!item || !item.source_chat_id || !item.source_message_id) {
-    return ctx.reply('Bu video hozircha mavjud emas.');
+    await ctx.reply('Bu video hozircha mavjud emas.');
+    return false;
   }
   const username=config.botUsername || bot.botInfo?.username || '';
   const caption=[
@@ -187,7 +188,8 @@ async function sendVariant(ctx,variantId) {
     });
   } catch(e) {
     console.error('copyMessage error:',e.message);
-    return ctx.reply('Videoni yuborishda xatolik. Keyinroq urinib ko‘ring.');
+    await ctx.reply('Videoni yuborishda xatolik. Keyinroq urinib ko‘ring.');
+    return false;
   }
 
   try {
@@ -200,6 +202,7 @@ async function sendVariant(ctx,variantId) {
   } catch(error) {
     console.error('Video sent but rating prompt failed:',error);
   }
+  return true;
 }
   return { catalogNotFound, touchUser, sendHome, showContent, showVariants, search, sendRatingPrompt, sendVariant };
 };
