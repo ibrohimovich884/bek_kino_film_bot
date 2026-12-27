@@ -192,7 +192,7 @@ bot.on('text',async(ctx,next)=>{
       if (uploadResult!==undefined) return uploadResult;
     }
   }
-  return handleCatalogSearch(ctx,{ touchUser, checkSubscription, search });
+  return handleCatalogSearch(ctx,{ touchUser, checkSubscription: checkSubscriptionWithReferral, search });
 });
 // Admin videoni botga yuboradi; bot uni arxiv kanaliga ko'chiradi.
 // Video qo'shishning yagona tavsiya etilgan yo'li: /upload.
