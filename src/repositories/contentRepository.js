@@ -16,7 +16,10 @@ function createContentRepository(pool) {
 
   async function findPublishableById(contentId) {
     const result = await pool.query(
-      `SELECT c.*,COALESCE(array_agg(DISTINCT cat.name) FILTER (WHERE cat.name IS NOT NULL),'{}') categories
+      `SELECT c.*,COALESCE(array_agg(DISTINCT cat.name) FILTER (WHERE cat.name IS NOT NULL),'{}') categories,
+              COALESCE((SELECT json_agg(json_build_object('full_name',p.full_name,'role',cp.role,'character_name',cp.character_name) ORDER BY cp.role,cp.credit_order,p.full_name) FROM content_people cp JOIN people p ON p.id=cp.person_id WHERE cp.content_id=c.id),'[]'::json) AS people,
+              COALESCE((SELECT json_agg(json_build_object('award_name',a.award_name,'award_organization',a.award_organization,'award_category',a.award_category,'award_year',a.award_year,'result',a.result) ORDER BY a.award_year DESC NULLS LAST,a.award_name) FROM content_awards a WHERE a.content_id=c.id),'[]'::json) AS awards,
+              COALESCE((SELECT json_agg(json_build_object('url',t.url,'language',t.language,'is_official',t.is_official) ORDER BY t.is_official DESC,t.id) FROM content_trailers t WHERE t.content_id=c.id),'[]'::json) AS trailers
        FROM contents c
        LEFT JOIN content_categories cc ON cc.content_id=c.id
        LEFT JOIN categories cat ON cat.id=cc.category_id
