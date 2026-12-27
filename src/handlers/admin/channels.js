@@ -2,12 +2,12 @@
 const MAX_CHANNELS = 10;
 const STEP = 'subchannel_add';
 
-// "@kanal", "https://t.me/kanal" yoki yopiq kanal uchun "-100... https://t.me/+xxx".
+// Telegram ochiq kanal username'i 5–32 belgidan iborat bo'ladi.
 function parseChannelInput(value) {
   const text = String(value || '').trim();
-  const open = text.match(/^(?:@|(?:https?:\/\/)?t\.me\/)([a-z][a-z0-9_]{3,31})\/?$/i);
+  const open = text.match(/^(?:@|(?:https?:\\/\\/)?t\\.me\\/)([a-z][a-z0-9_]{4,31})\\/?$/i);
   if (open) return { chat: '@' + open[1], url: `https://t.me/${open[1]}` };
-  const closed = text.match(/^(-100\d{5,15})\s+(https:\/\/t\.me\/(?:\+|joinchat\/)[\w-]+)$/i);
+  const closed = text.match(/^(-100\\d{5,15})\\s+(https:\\/\\/t\\.me\\/(?:\\+|joinchat\\/)[\\w-]+)$/i);
   if (closed) return { chat: Number(closed[1]), url: closed[2] };
   return null;
 }
@@ -20,7 +20,7 @@ function registerAdminChannelHandlers({ bot, channelRepository, adminSessions, M
     buttons.push([Markup.button.callback('⬅️ Admin menyusi', 'admin:commands')]);
     const lines = channels.map((c, i) => `${i + 1}. ${c.title} — ${c.url}`);
     return ctx.reply(
-      ['📢 Majburiy obuna kanallari', '', ...(lines.length ? lines : ['Hozircha kanal yo‘q.']), '', 'O‘chirish uchun kanal tugmasini bosing.'].join('\n'),
+      ['📢 Majburiy obuna kanallari', '', ...(lines.length ? lines : ['Hozircha kanal yo‘q.']), '', 'O‘chirish uchun kanal tugmasini bosing.'].join('\\n'),
       { ...Markup.inlineKeyboard(buttons), link_preview_options: { is_disabled: true } }
     );
   }
@@ -46,10 +46,10 @@ function registerAdminChannelHandlers({ bot, channelRepository, adminSessions, M
       '-1001234567890 https://t.me/+AbCdEf',
       '',
       'Bekor qilish: /cancel'
-    ].join('\n'), { link_preview_options: { is_disabled: true } });
+    ].join('\\n'), { link_preview_options: { is_disabled: true } });
   }));
 
-  bot.action(/^subch:del:(-\d+)$/, guard(async ctx => {
+  bot.action(/^subch:del:(-\\d+)$/, guard(async ctx => {
     await channelRepository.remove(ctx.match[1]);
     return showChannelList(ctx);
   }));
