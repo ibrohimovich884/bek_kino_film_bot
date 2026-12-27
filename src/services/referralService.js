@@ -37,10 +37,18 @@ function createReferralService({ bot, referralRepository, channelRepository, cha
 
   async function reactivate(referredUserId, ctx) {
     if (!(await channelsSubscribedForUser(ctx, referredUserId))) return false;
-    const referral = await referralRepository.activatePending(referredUserId)
-      || await referralRepository.reactivateByReferredUser(referredUserId);
-    if (!referral) return false;
-    await notify(referral.inviter_user_id,
+    const pending = await referralRepository.activatePending(referredUserId);
+    if (pending) {
+      await notify(pending.inviter_user_id,
+        '🎉 Do‘stingiz barcha majburiy kanallarga obuna bo‘ldi. Sizga 7 kunlik bepul Premium berildi.');
+      await notify(referredUserId,
+        '✅ Taklif orqali 7 kunlik Premium do‘stingizga faollashtirildi.');
+      return true;
+    }
+
+    const reactivated = await referralRepository.reactivateByReferredUser(referredUserId);
+    if (!reactivated) return false;
+    await notify(reactivated.inviter_user_id,
       '✅ Do‘stingiz botga qaytdi va barcha majburiy kanallarga obuna bo‘ldi. Sizning referal Premium obunangiz qolgan muddati bilan qayta faollashdi.');
     return true;
   }
