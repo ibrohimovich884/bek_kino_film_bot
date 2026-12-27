@@ -235,6 +235,16 @@ bot.command('cancel',async ctx=>{
   return ctx.reply('Joriy jarayon bekor qilindi.');
 });
 
+bot.command('editmeta',async ctx=>{
+  if(!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
+  const code=ctx.message.text.trim().split(/\\s+/)[1];
+  if(!code) return ctx.reply('Foydalanish: /editmeta KOD');
+  const found=await pool.query('SELECT id,title FROM contents WHERE code=$1',[code]);
+  if(!found.rowCount) return ctx.reply('Kontent kodi topilmadi.');
+  await pool.query("INSERT INTO admin_sessions (telegram_user_id,step,data) VALUES ($1,'extended_metadata_edit',$2) ON CONFLICT (telegram_user_id) DO UPDATE SET step='extended_metadata_edit',data=EXCLUDED.data,updated_at=NOW()",[ctx.from.id,JSON.stringify({content_id:found.rows[0].id})]);
+  return ctx.reply('“'+found.rows[0].title+'” uchun qo‘shimcha metadata yuboring. Format: Premyera sanasi: YYYY-MM-DD; Rejissyorlar: Ism; Ism; Aktyorlar: Ism (Personaj); Ism; Mukofotlar: Nomi | Tashkilot | Yo‘nalish | Yil | won/nominated/shortlisted; Treylerlar: https://... | Til | ha/yo‘q. Bo‘sh qoldirilgan maydonlar o‘zgarmaydi.');
+});
+
 bot.command('addunit',async ctx=>{
   if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
   const p=ctx.message.text.trim().split(/\s+/),code=p[1],kind=p[2];
@@ -314,6 +324,20 @@ bot.command('addunit',async ctx=>{
         return showAddPicker(ctx,'studio');
       }
       if (s.step==='studio') return ctx.reply('Studiyani tugmalar orqali tanlang yoki ✍️ Qo‘lda kiritish tugmasini bosing.');
+      if (s.step==='extended_metadata_edit') {
+        let metadata;
+        try { metadata=require('../../services/contentMetadata').parseExtendedMetadata(value); }
+        catch(error) { return ctx.reply('Metadata xatosi: '+error.message); }
+        const client=await pool.connect();
+        try {
+          await client.query('BEGIN');
+          await require('../../services/contentMetadata').persistExtendedMetadata(client,Number(d.content_id),metadata);
+          await client.query('DELETE FROM admin_sessions WHERE telegram_user_id=$1',[ctx.from.id]);
+          await client.query('COMMIT');
+        } catch(error) { await client.query('ROLLBACK'); console.error('Extended metadata update failed:',error); return ctx.reply('Metadata saqlanmadi: '+error.message); }
+        finally { client.release(); }
+        return ctx.reply('✅ Qo‘shimcha metadata saqlandi.');
+      }
       if (s.step==='extended_metadata') {
         try { d.extendedMetadata=require('../../services/contentMetadata').parseExtendedMetadata(value); }
         catch(error) { return ctx.reply('Metadata xatosi: '+error.message); }
