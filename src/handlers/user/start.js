@@ -1,4 +1,3 @@
-// /start va foydalanuvchini ro‘yxatga olish.
 module.exports = function registerStartHandler({ bot, userRepository, checkSubscription, search, sendHome }) {
   bot.start(async ctx => {
     if (ctx.from) {
@@ -9,7 +8,7 @@ module.exports = function registerStartHandler({ bot, userRepository, checkSubsc
       });
     }
 
-    if (ctx.startPayload && /^\\d{1,8}$/.test(ctx.startPayload)) {
+    if (ctx.startPayload && /^\d{1,8}$/.test(ctx.startPayload)) {
       if (!(await checkSubscription(ctx, ctx.startPayload))) return;
       return search(ctx, ctx.startPayload);
     }
