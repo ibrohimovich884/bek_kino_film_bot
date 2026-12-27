@@ -89,7 +89,7 @@ function createCatalogService({ contentRepository, mediaRepository, config, bot,
       const flag = languageFlags[normalized] || '🌐';
       return `${flag} ${escapeHtml(language)}`;
     }).join(', ');
-    const caption = [
+    const caption = fitCaptionLines([
       `🎬 <b>${escapeHtml(content.title)}${content.year ? ` (${content.year})` : ''}</b>`,
       '',
       content.country ? `🌍 <b>Davlat:</b> ${escapeHtml(content.country)}` : null,
@@ -97,12 +97,17 @@ function createCatalogService({ contentRepository, mediaRepository, config, bot,
       content.categories?.length ? `🎭 <b>Janr:</b> ${content.categories.map(name => escapeHtml(String(name).toLocaleUpperCase())).join(', ')}` : null,
       /^\d+\s*\+/.test(String(content.age_rating || '')) && Number(String(content.age_rating).match(/^\d+/)?.[0]) >= 16
         ? `🔞 <b>Yosh chegarasi:</b> ${escapeHtml(content.age_rating)}` : null,
+      content.release_date ? `📅 <b>Premyera:</b> ${escapeHtml(String(content.release_date).slice(0,10))}` : null,
+      content.people?.some(p=>p.role==='director') ? `🎬 <b>Rejissyor:</b> ${content.people.filter(p=>p.role==='director').map(p=>escapeHtml(p.full_name)).join(', ')}` : null,
+      content.people?.some(p=>p.role==='actor') ? `🎭 <b>Aktyorlar:</b> ${content.people.filter(p=>p.role==='actor').slice(0,8).map(p=>escapeHtml(p.full_name)).join(', ')}` : null,
+      content.awards?.length ? `🏆 <b>Mukofotlar:</b> ${content.awards.slice(0,3).map(a=>escapeHtml(a.award_name)+(a.award_year?` (${a.award_year})`:'' )).join('; ')}` : null,
+      content.trailers?.length ? `🎞 <b>Treyler:</b> ${content.trailers.slice(0,2).map(t=>`<a href="${escapeHtml(t.url)}">${escapeHtml(t.language || 'Ko‘rish')}</a>`).join(' · ')}` : null,
       languageLine ? `🌐 <b>Tili:</b> ${languageLine}` : null,
       qualities.length ? `🎞 <b>Sifati:</b> ${qualities.map(escapeHtml).join(', ')}` : null,
       '',
       `🔑 <b>Kino kodi:</b> <code>${escapeHtml(content.code)}</code>`,
       botUrl ? `▶️ <a href="${botUrl}?start=${encodeURIComponent(content.code)}">Tomosha qilish</a>` : null
-    ].filter(line => line !== null).join('\n');
+    ].filter(line => line !== null),1024);
 
     if (effectiveOldMessageId) {
       try {
