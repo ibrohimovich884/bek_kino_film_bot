@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const registerGateHandlers = require('../src/handlers/user/gate');
 
-function setup({ subscribed = true } = {}) {
+function setup({ subscribed = true, completeReferral = async () => false } = {}) {
   const actions = [];
   const calls = [];
   const bot = { action: (pattern, handler) => actions.push({ pattern, handler }) };
@@ -16,6 +16,7 @@ function setup({ subscribed = true } = {}) {
     showChannels: async (...args) => calls.push(['showChannels', ...args]),
     search: async (...args) => calls.push(['search', ...args]),
     sendHome: async (...args) => calls.push(['home', ...args]),
+    completePendingReferral: async (...args) => { calls.push(['completeReferral', ...args]); return completeReferral(...args); },
     Markup
   });
   return { actions, calls };
@@ -86,4 +87,13 @@ test('skip screen keeps the existing button wording and offers free or Premium p
   const buttons = reply[2].reply_markup.inline_keyboard.flat();
   assert.ok(buttons.some(button => button.text === '🆓 Bepul' && button.callback === 'subscription:free:42'));
   assert.ok(buttons.some(button => button.text === '⭐ Premium' && button.callback === 'home:premium'));
+});
+
+
+test('successful subscription callback completes pending referral before resuming', async () => {
+  const s = setup({ subscribed: true });
+  const ctx = context();
+  await invoke(s.actions, 'subscription:check', ctx);
+  assert.equal(s.calls[0][0], 'completeReferral');
+  assert.equal(s.calls[1][0], 'home');
 });
