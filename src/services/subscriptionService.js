@@ -1,13 +1,25 @@
 function createSubscriptionService({ Markup, premiumRepository, channelRepository }) {
-  async function isMember(ctx, chatId) {
+  async function isMember(ctx, chatId, userId = ctx.from.id) {
     try {
-      const member = await ctx.telegram.getChatMember(Number(chatId), ctx.from.id);
+      const member = await ctx.telegram.getChatMember(Number(chatId), userId);
       return ['creator', 'administrator', 'member'].includes(member.status)
         || (member.status === 'restricted' && member.is_member === true);
     } catch (error) {
-      console.error('Subscription check:', chatId, error.message);
+      console.error('Subscription check:', chatId, userId, error.message);
       return false;
     }
+  }
+
+  async function channelsSubscribedForUser(ctx, userId = ctx.from.id) {
+    let channels;
+    try {
+      channels = await channelRepository.list();
+    } catch (error) {
+      console.error('Required channels list:', error.message);
+      return false;
+    }
+    const results = await Promise.all(channels.map(channel => isMember(ctx, channel.chat_id, userId)));
+    return results.every(Boolean);
   }
 
   async function subscribed(ctx) {
@@ -16,17 +28,7 @@ function createSubscriptionService({ Markup, premiumRepository, channelRepositor
     } catch (error) {
       console.error('Premium check:', error.message);
     }
-
-    let channels;
-    try {
-      channels = await channelRepository.list();
-    } catch (error) {
-      console.error('Required channels list:', error.message);
-      return false;
-    }
-
-    const results = await Promise.all(channels.map(channel => isMember(ctx, channel.chat_id)));
-    return results.every(Boolean);
+    return channelsSubscribedForUser(ctx);
   }
 
   async function showChannels(ctx, code, { skipButton = true } = {}) {
@@ -52,7 +54,7 @@ function createSubscriptionService({ Markup, premiumRepository, channelRepositor
     return false;
   }
 
-  return { subscribed, checkSubscription, showChannels };
+  return { subscribed, channelsSubscribedForUser, checkSubscription, showChannels };
 }
 
 module.exports = { createSubscriptionService };
