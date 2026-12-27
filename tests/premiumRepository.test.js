@@ -16,7 +16,7 @@ function setup({
       if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [], rowCount: 0 };
       if (sql.includes('pg_advisory_xact_lock')) return { rows: [], rowCount: 1 };
       if (sql.includes('INSERT INTO payments')) return { rows: [], rowCount: paymentInserted ? 1 : 0 };
-      if (sql.includes('SELECT telegram_user_id,plan,stars,days FROM payments')) {
+      if (sql.includes('SELECT telegram_user_id,plan,stars,days,refunded_at FROM payments')) {
         return { rows: existingPayment ? [existingPayment] : [], rowCount: existingPayment ? 1 : 0 };
       }
       if (sql.includes('SELECT expires_at FROM subscriptions') && sql.includes('FOR UPDATE')) {
@@ -89,4 +89,20 @@ test('a failed history insert rolls back the payment and subscription grant', as
   await assert.rejects(h.repository.grant(order), /event insert failed/);
   assert.ok(h.calls.some(c => c.sql === 'ROLLBACK'));
   assert.ok(h.calls.some(c => c.sql === 'RELEASE'));
+});
+
+test('a repeated charge that was already refunded cannot be granted again', async () => {
+  const h = setup({
+    paymentInserted: false,
+    existingPayment: {
+      telegram_user_id: '77',
+      plan: 'month',
+      stars: 2,
+      days: 30,
+      refunded_at: new Date('2026-12-27T00:00:00.000Z')
+    }
+  });
+  await assert.rejects(h.repository.grant(order), /already been refunded/);
+  assert.ok(h.calls.some(c => c.sql === 'ROLLBACK'));
+  assert.equal(h.calls.some(c => c.sql.includes('INSERT INTO subscriptions')), false);
 });
