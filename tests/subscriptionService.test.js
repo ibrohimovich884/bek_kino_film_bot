@@ -141,3 +141,16 @@ test('invalid or oversized start codes are not copied into callback data', async
   assert.ok(keyboard.some(button => button.callback === 'subscription:check'));
   assert.ok(keyboard.some(button => button.callback === 'subscription:skip'));
 });
+
+test('channel-list outage keeps access denied and shows a retry message', async () => {
+  const s = setup({ listError: new Error('database unavailable') });
+  const oldError = console.error;
+  console.error = () => {};
+  try {
+    assert.equal(await s.checkSubscription(s.ctx, '1234'), false);
+    const reply = s.calls.find(c => c[0] === 'reply');
+    assert.match(reply[1], /keyinroq urinib ko‘ring/);
+  } finally {
+    console.error = oldError;
+  }
+});
