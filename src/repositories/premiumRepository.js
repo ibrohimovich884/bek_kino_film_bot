@@ -18,7 +18,11 @@ function createPremiumRepository(pool) {
 
   async function getActiveUntil(telegramUserId) {
     const result = await pool.query(
-      'SELECT expires_at FROM subscriptions WHERE telegram_user_id=$1 AND expires_at>NOW()',
+      "SELECT MAX(expires_at) AS expires_at FROM (" +
+      "SELECT expires_at FROM subscriptions WHERE telegram_user_id=$1 AND expires_at>NOW() " +
+      "UNION ALL " +
+      "SELECT expires_at FROM referrals WHERE inviter_user_id=$1 AND status='active' AND expires_at>NOW()" +
+      ") AS active_entitlements",
       [telegramUserId]
     );
     return result.rows[0]?.expires_at || null;
