@@ -137,7 +137,7 @@ SELECT
   COALESCE(rc.invited_friends, 0) AS invited_friends,
   COALESCE(rc.active_referrals, 0) AS active_referrals,
   ae.active_until AS subscription_expires_at,
-  (ae.paid_active OR ae.referral_active) AS subscription_active,
+  (COALESCE(ae.paid_active, FALSE) OR COALESCE(ae.referral_active, FALSE)) AS subscription_active,
   CASE WHEN ae.paid_active OR ae.referral_active THEN 'premium' ELSE 'free' END AS subscription_type,
   CASE
     WHEN ae.paid_active AND ae.referral_active THEN 'mixed'
