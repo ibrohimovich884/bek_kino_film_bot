@@ -64,7 +64,7 @@ const checkSubscriptionWithReferral = async (ctx, code) => {
   return allowed;
 };
 const { contentByCode, publishCatalog } = createCatalogService({
-  contentRepository, mediaRepository, config, bot, Markup, escapeHtml, fitCaptionLines
+  contentRepository, mediaRepository, config, bot, escapeHtml, fitCaptionLines
 });
 const adminSessions = createAdminSessionRepository(pool);
 const adminSession = adminSessions.getByTelegramUserId;

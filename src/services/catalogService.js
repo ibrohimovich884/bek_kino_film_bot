@@ -1,4 +1,23 @@
-function createCatalogService({ contentRepository, mediaRepository, config, bot, Markup, escapeHtml, fitCaptionLines }) {
+// Tavsif boshidagi "Janrlar: ... Rejissyor: ..." qismini olib tashlab, ko'pi bilan 2 gap qoldiradi.
+function shortDescription(value, limit = 220) {
+  const text = String(value || '')
+    .replace(/^\s*Janrlar:[^.]*\.\s*/i, '')
+    .replace(/^Rejissyor:.*?(?<!\b\p{Lu})\.(?:\s+|$)/u, '')
+    .trim();
+  if (!text) return '';
+  const sentences = text.match(/[^.!?]+(?:[.!?]+|$)/g) || [text];
+  let result = sentences.slice(0, 2).join('').trim();
+  if (result.length > limit) result = sentences[0].trim();
+  if (result.length > limit) result = `${result.slice(0, limit).replace(/\s+\S*$/, '')}…`;
+  return result;
+}
+
+function hashtag(name) {
+  const clean = String(name).replace(/['‘’ʻʼ`]/g, '').replace(/[^\p{L}\p{N}_]+/gu, '_').replace(/^_+|_+$/g, '');
+  return clean ? `#${clean}` : null;
+}
+
+function createCatalogService({ contentRepository, mediaRepository, config, bot, escapeHtml, fitCaptionLines }) {
   async function sendCatalogPhoto(contentId, fileId, options) {
     try {
       return await bot.telegram.sendPhoto(config.catalogChannelId, fileId, options);
@@ -50,27 +69,19 @@ function createCatalogService({ contentRepository, mediaRepository, config, bot,
       const teaserText = [
         '🚀 <b>TEZ KUNDA!</b>',
         '',
-        '🍿 <b>Yangi premyera</b>',
+        `🎬 <b>${escapeHtml(content.title)}${content.year ? ` (${content.year})` : ''}</b>`,
         '',
-        botUrl ? `📲 Tomosha qilish uchun botga o‘ting: <a href="${botUrl}">BEK KINO FILM</a>` : '👇 BEK KINO FILM botiga o‘ting.'
+        botUrl ? `▶️ <a href="${botUrl}">BEK KINO bot</a>` : '▶️ BEK KINO bot'
       ].join('\n');
-      // Teaser har doim poster bilan chiqadi (poster yuklangan bo‘lsa).
+      // Teaser poster bilan chiqadi (poster yuklangan bo‘lsa).
       // Eski matnli/rasmli postni almashtirib, yangi formatni yuboramiz.
       if (effectiveOldMessageId) {
         try { await bot.telegram.deleteMessage(config.catalogChannelId, effectiveOldMessageId); } catch (_) {}
       }
-      const teaserOptions = {
-        caption: teaserText,
-        parse_mode: 'HTML',
-        protect_content: true,
-        ...(botUrl ? { reply_markup: Markup.inlineKeyboard([[Markup.button.url('🤖 Botga o‘tish', botUrl)]]).reply_markup } : {})
-      };
       const sent = content.poster_file_id
-        ? await sendCatalogPhoto(contentId, content.poster_file_id, teaserOptions)
+        ? await sendCatalogPhoto(contentId, content.poster_file_id, { caption: teaserText, parse_mode: 'HTML' })
         : await bot.telegram.sendMessage(config.catalogChannelId, teaserText, {
-            parse_mode: 'HTML',
-            disable_web_page_preview: true,
-            ...(botUrl ? { reply_markup: Markup.inlineKeyboard([[Markup.button.url('🤖 Botga o‘tish', botUrl)]]).reply_markup } : {})
+            parse_mode: 'HTML', disable_web_page_preview: true
           });
       await contentRepository.updatePublicMessage(contentId,sent.chat.id,sent.message_id);
       return { published: true, updated: false, teaser: true, messageId: sent.message_id };
@@ -78,36 +89,29 @@ function createCatalogService({ contentRepository, mediaRepository, config, bot,
 
     const languages = [...new Set(variants.map(item => item.language))];
     const qualities = [...new Set(variants.map(item => item.quality))];
-    const languageFlags = {
-      uzbek: '🇺🇿', uz: '🇺🇿', "o'zbek": '🇺🇿', 'o‘zbek': '🇺🇿', uzbekcha: '🇺🇿',
-      russian: '🇷🇺', ru: '🇷🇺', rus: '🇷🇺', ruscha: '🇷🇺',
-      english: '🇬🇧', en: '🇬🇧', ingliz: '🇬🇧', inglizcha: '🇬🇧',
-      turkish: '🇹🇷', tr: '🇹🇷', turk: '🇹🇷', turkcha: '🇹🇷'
-    };
-    const languageLine = languages.map(language => {
-      const normalized = String(language).trim().toLowerCase();
-      const flag = languageFlags[normalized] || '🌐';
-      return `${flag} ${escapeHtml(language)}`;
-    }).join(', ');
+    const description = shortDescription(content.description);
+    const genres = (content.categories || []).map(hashtag).filter(Boolean).join(' ');
+    const meta = [
+      content.duration_minutes ? `${content.duration_minutes} daqiqa` : null,
+      content.age_rating ? escapeHtml(content.age_rating) : null
+    ].filter(Boolean).join(' · ');
+    const formats = [...languages, ...qualities].map(escapeHtml).join(' · ');
+    const link = botUrl
+      ? `▶️ <a href="${botUrl}?start=${encodeURIComponent(content.code)}">BEK KINO bot</a>`
+      : '▶️ BEK KINO bot';
     const caption = fitCaptionLines([
-      `🎬 <b>${escapeHtml(content.title)}${content.year ? ` (${content.year})` : ''}</b>`,
+      `🎬 <b>${escapeHtml(content.title)}</b>${content.year ? ` (${content.year})` : ''}`,
       '',
-      content.country ? `🌍 <b>Davlat:</b> ${escapeHtml(content.country)}` : null,
-      content.duration_minutes ? `⏳ <b>Davomiyligi:</b> ${content.duration_minutes} daqiqa` : null,
-      content.categories?.length ? `🎭 <b>Janr:</b> ${content.categories.map(name => escapeHtml(String(name).toLocaleUpperCase())).join(', ')}` : null,
-      /^\d+\s*\+/.test(String(content.age_rating || '')) && Number(String(content.age_rating).match(/^\d+/)?.[0]) >= 16
-        ? `🔞 <b>Yosh chegarasi:</b> ${escapeHtml(content.age_rating)}` : null,
-      content.release_date ? `📅 <b>Premyera:</b> ${escapeHtml(String(content.release_date).slice(0,10))}` : null,
-      content.people?.some(p=>p.role==='director') ? `🎬 <b>Rejissyor:</b> ${content.people.filter(p=>p.role==='director').map(p=>escapeHtml(p.full_name)).join(', ')}` : null,
-      content.people?.some(p=>p.role==='actor') ? `🎭 <b>Aktyorlar:</b> ${content.people.filter(p=>p.role==='actor').slice(0,8).map(p=>escapeHtml(p.full_name)).join(', ')}` : null,
-      content.awards?.length ? `🏆 <b>Mukofotlar:</b> ${content.awards.slice(0,3).map(a=>escapeHtml(a.award_name)+(a.award_year?` (${a.award_year})`:'' )).join('; ')}` : null,
-      content.trailers?.length ? `🎞 <b>Treyler:</b> ${content.trailers.slice(0,2).map(t=>`<a href="${escapeHtml(t.url)}">${escapeHtml(t.language || 'Ko‘rish')}</a>`).join(' · ')}` : null,
-      languageLine ? `🌐 <b>Tili:</b> ${languageLine}` : null,
-      qualities.length ? `🎞 <b>Sifati:</b> ${qualities.map(escapeHtml).join(', ')}` : null,
+      description ? `📝 ${escapeHtml(description)}` : null,
+      description ? '' : null,
+      genres ? `🎭 ${genres}` : null,
+      content.country ? `🌍 ${escapeHtml(content.country)}` : null,
+      meta ? `⏳ ${meta}` : null,
+      formats ? `🌐 ${formats}` : null,
       '',
-      `🔑 <b>Kino kodi:</b> <code>${escapeHtml(content.code)}</code>`,
-      botUrl ? `▶️ <a href="${botUrl}?start=${encodeURIComponent(content.code)}">Tomosha qilish</a>` : null
-    ].filter(line => line !== null),1024);
+      `🔑 Kod: <code>${escapeHtml(content.code)}</code>`,
+      link
+    ].filter(line => line !== null), 1024);
 
     if (effectiveOldMessageId) {
       try {
@@ -136,9 +140,8 @@ function createCatalogService({ contentRepository, mediaRepository, config, bot,
     }
 
     const sent = content.poster_file_id
-      ? await sendCatalogPhoto(contentId, content.poster_file_id, {caption,parse_mode:'HTML',protect_content:true})
-      : await bot.telegram.sendMessage(config.catalogChannelId,caption,{parse_mode:'HTML',disable_web_page_preview:true,
-          ...(botUrl ? {reply_markup:Markup.inlineKeyboard([[Markup.button.url('🤖 Botga o‘tish',`${botUrl}?start=${encodeURIComponent(content.code)}`)]]).reply_markup} : {})});
+      ? await sendCatalogPhoto(contentId, content.poster_file_id, {caption,parse_mode:'HTML'})
+      : await bot.telegram.sendMessage(config.catalogChannelId,caption,{parse_mode:'HTML',disable_web_page_preview:true});
     await contentRepository.updatePublicMessage(contentId,sent.chat.id,sent.message_id);
     return { published: true, updated: false, teaser: false, messageId: sent.message_id };
   }
@@ -146,4 +149,4 @@ function createCatalogService({ contentRepository, mediaRepository, config, bot,
   return { contentByCode, publishCatalog };
 }
 
-module.exports = { createCatalogService };
+module.exports = { createCatalogService, shortDescription };

@@ -5,7 +5,8 @@ function escapeHtml(value) {
 }
 
 function fitCaptionLines(lines, limit = 1024) {
-  const validLines = lines.filter(Boolean);
+  // '' — ataylab qo'yilgan bo'sh qator, u saqlanadi.
+  const validLines = lines.filter(line => line !== null && line !== undefined && line !== false);
   const requiredLine = validLines.pop() || '';
   const budget = Math.max(0, limit - requiredLine.length - 2);
   const result = [];
