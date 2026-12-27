@@ -37,6 +37,12 @@ module.exports = function registerUserProfileHandlers({
     const averageRating = profile.average_rating === null
       ? '—'
       : Number(profile.average_rating).toFixed(1) + '/5';
+    const favoriteGenres = Array.isArray(profile.favorite_genres) && profile.favorite_genres.length
+      ? profile.favorite_genres.map(name => escapeHtml(name)).join(', ')
+      : 'Hozircha aniqlanmagan';
+    const subscriptionLabel = profile.subscription_type === 'premium'
+      ? '⭐ Premium (' + (profile.subscription_source === 'mixed' ? 'to‘lov + referal' : profile.subscription_source === 'referral' ? 'referal' : 'to‘lov') + ')'
+      : 'Bepul';
 
     const recentLines = recentHistory.slice(0, 3).map((item, index) =>
       (index + 1) + '. ' + escapeHtml(item.title) + ' · ' + escapeHtml(item.code)
@@ -48,11 +54,13 @@ module.exports = function registerUserProfileHandlers({
       username,
       '🆔 Telegram ID: <code>' + escapeHtml(String(profile.telegram_user_id)) + '</code>',
       '📅 A’zo bo‘lgan sana: ' + formatDate(profile.joined_at),
+      '💎 Obuna turi: ' + subscriptionLabel,
       '',
       '📊 <b>SHAXSIY STATISTIKA</b>',
-      '🎬 Ko‘rilgan kinolar: ' + Number(profile.watched_count || 0),
-      '▶️ Jami ko‘rishlar: ' + Number(profile.total_views || 0),
+      '🎬 Noyob ko‘rilgan kinolar: ' + Number(profile.watched_count || 0),
+      '▶️ Jami video yuborishlar: ' + Number(profile.total_views || 0),
       '❤️ Sevimli kinolar: ' + Number(profile.favorites_count || 0),
+      '🎭 Sevimli janrlar: ' + favoriteGenres,
       '⭐ Baholangan kinolar: ' + Number(profile.ratings_count || 0),
       '📈 Siz bergan baholarning o‘rtachasi: ' + averageRating,
       '',

@@ -28,7 +28,6 @@ function createPremiumRepository(pool) {
     return result.rows[0]?.expires_at || null;
   }
 
-  // Bitta to'lov ikki marta kelsa ham muddat bir marta qo'shiladi.
   async function grant({ chargeId, telegramUserId, plan, stars, days }) {
     return transaction(async client => {
       const payment = await client.query(
@@ -36,17 +35,45 @@ function createPremiumRepository(pool) {
          VALUES ($1,$2,$3,$4,$5) ON CONFLICT (charge_id) DO NOTHING`,
         [chargeId, telegramUserId, plan, stars, days]
       );
+
       if (payment.rowCount) {
-        await client.query(
+        const previous = await client.query(
+          'SELECT expires_at FROM subscriptions WHERE telegram_user_id=$1 FOR UPDATE',
+          [telegramUserId]
+        );
+        const previousExpiry = previous.rows[0]?.expires_at || null;
+
+        const updated = await client.query(
           `INSERT INTO subscriptions (telegram_user_id,expires_at)
            VALUES ($1,NOW()+make_interval(days=>$2::int))
            ON CONFLICT (telegram_user_id) DO UPDATE SET
              expires_at=GREATEST(subscriptions.expires_at,NOW())+make_interval(days=>$2::int),
-             updated_at=NOW()`,
+             updated_at=NOW()
+           RETURNING expires_at`,
           [telegramUserId, days]
         );
+
+        await client.query(
+          `INSERT INTO user_subscription_events
+           (telegram_user_id,event_type,source,plan,starts_at,expires_at,reference_id,details)
+           VALUES ($1,$2,'payment',$3,
+             GREATEST(COALESCE($4::timestamptz,NOW()),NOW()),$5,$6,$7::jsonb)`,
+          [
+            telegramUserId,
+            previousExpiry && new Date(previousExpiry) > new Date() ? 'renewed' : 'activated',
+            plan,
+            previousExpiry,
+            updated.rows[0].expires_at,
+            chargeId,
+            JSON.stringify({ stars, days })
+          ]
+        );
       }
-      const result = await client.query('SELECT expires_at FROM subscriptions WHERE telegram_user_id=$1', [telegramUserId]);
+
+      const result = await client.query(
+        'SELECT expires_at FROM subscriptions WHERE telegram_user_id=$1',
+        [telegramUserId]
+      );
       return result.rows[0]?.expires_at || null;
     });
   }
@@ -67,22 +94,28 @@ function createPremiumRepository(pool) {
   async function markRefunded(chargeId) {
     return transaction(async client => {
       const payment = await client.query(
-        'UPDATE payments SET refunded_at=NOW() WHERE charge_id=$1 AND refunded_at IS NULL RETURNING telegram_user_id,days',
+        'UPDATE payments SET refunded_at=NOW() WHERE charge_id=$1 AND refunded_at IS NULL RETURNING telegram_user_id,days,plan,stars',
         [chargeId]
       );
       if (!payment.rowCount) return false;
+
+      const item = payment.rows[0];
       await client.query(
-        'UPDATE subscriptions SET expires_at=expires_at-make_interval(days=>$2::int),updated_at=NOW() WHERE telegram_user_id=$1',
-        [payment.rows[0].telegram_user_id, payment.rows[0].days]
+        'UPDATE subscriptions SET expires_at=GREATEST(expires_at-make_interval(days=>$2::int),NOW()),updated_at=NOW() WHERE telegram_user_id=$1',
+        [item.telegram_user_id, item.days]
+      );
+      await client.query(
+        `INSERT INTO user_subscription_events
+         (telegram_user_id,event_type,source,plan,reference_id,details)
+         VALUES ($1,'refunded','payment',$2,$3,$4::jsonb)`,
+        [item.telegram_user_id, item.plan, chargeId, JSON.stringify({ stars: item.stars, days: item.days })]
       );
       return true;
     });
   }
 
-  // Bepul limitdan bitta joy band qiladi. Bugun olingan kino qayta sanalmaydi.
   async function reserveDailyView(telegramUserId, contentId, limit) {
     return transaction(async client => {
-      // Tez-tez bosishda limitdan oshib ketmaslik uchun foydalanuvchi bo'yicha qulf.
       await client.query('SELECT pg_advisory_xact_lock(7001, hashtext($1::text))', [String(telegramUserId)]);
       const today = await client.query(
         `SELECT content_id FROM daily_views WHERE telegram_user_id=$1 AND view_date=${TODAY}`,
