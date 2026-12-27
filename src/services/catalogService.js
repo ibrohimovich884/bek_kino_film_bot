@@ -89,7 +89,7 @@ function createCatalogService({ contentRepository, mediaRepository, config, bot,
       const flag = languageFlags[normalized] || '🌐';
       return `${flag} ${escapeHtml(language)}`;
     }).join(', ');
-    const caption = [
+    const caption = fitCaptionLines([
       `🎬 <b>${escapeHtml(content.title)}${content.year ? ` (${content.year})` : ''}</b>`,
       '',
       content.country ? `🌍 <b>Davlat:</b> ${escapeHtml(content.country)}` : null,
@@ -107,7 +107,7 @@ function createCatalogService({ contentRepository, mediaRepository, config, bot,
       '',
       `🔑 <b>Kino kodi:</b> <code>${escapeHtml(content.code)}</code>`,
       botUrl ? `▶️ <a href="${botUrl}?start=${encodeURIComponent(content.code)}">Tomosha qilish</a>` : null
-    ].filter(line => line !== null).join('\n');
+    ].filter(line => line !== null),1024);
 
     if (effectiveOldMessageId) {
       try {
