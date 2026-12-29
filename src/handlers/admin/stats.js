@@ -171,7 +171,7 @@ Tarixni ko‘rish va nusxalash uchun davrni tanlang.`;
     const { items, total } = await adminStatsRepository.getSearchHistory(period, { limit: 15, offset: page * 15 });
     const pages = Math.max(1, Math.ceil(total / 15));
     const lines = items.length ? items.map((x, i) => {
-      const value = String(x.searched_value ?? '').replace(/[\r\n]+/g, ' ').trim();
+      const value = String(x.searched_value ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, 180);
       return `${page * 15 + i + 1}. [${x.found ? 'TOPILDI' : 'TOPILMADI'}] ${value} | ${date(x.created_at)} | ID: ${x.telegram_user_id}`;
     }).join('\n') : 'Qidiruv tarixi topilmadi.';
     const rows = [];
