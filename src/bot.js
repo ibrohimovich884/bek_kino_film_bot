@@ -73,7 +73,7 @@ const adminSession = adminSessions.getByTelegramUserId;
 const userContentService = createUserContentService({
   config, bot, Markup, homeKeyboard, escapeHtml, fitCaptionLines, contentByCode,
   contentRepository, mediaRepository, userRepository, ratingRepository,
-  favoriteRepository, historyRepository, viewEventRepository
+  favoriteRepository, viewEventRepository
 });
 const { catalogNotFound, touchUser, sendHome, showContent, showVariants, search, sendVariant } = userContentService;
 const adminUsers = createAdminLoginStore(pool);
