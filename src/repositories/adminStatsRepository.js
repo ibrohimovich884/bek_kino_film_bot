@@ -130,6 +130,50 @@ function createAdminStatsRepository(pool) {
     return { items: items.rows, total: total.rows[0].total };
   }
 
+  async function listCompleteMovies(pageSize = 15, offset = 0) {
+    const [items,total] = await Promise.all([
+      pool.query(`
+        WITH unit_flags AS (
+          SELECT u.id,u.content_id,
+            BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='720p') AS has_uzbek_720,
+            BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality)) IN ('480p','360p')) AS has_economical,
+            COUNT(DISTINCT LOWER(BTRIM(m.language))) FILTER (WHERE m.status='available' AND NULLIF(BTRIM(m.language),'') IS NOT NULL) AS language_count
+          FROM content_units u LEFT JOIN media_variants m ON m.content_unit_id=u.id
+          WHERE u.unit_type IN ('movie_main','movie_part')
+          GROUP BY u.id,u.content_id
+        ), movie_flags AS (
+          SELECT c.id,c.title,c.code,
+            BOOL_AND(COALESCE(f.has_uzbek_720,FALSE) AND COALESCE(f.has_economical,FALSE)
+              AND COALESCE(f.language_count,0)>=2) AS complete,
+            COUNT(f.id)::int AS unit_count
+          FROM contents c JOIN unit_flags f ON f.content_id=c.id
+          WHERE c.type='movie' AND c.status='active'
+          GROUP BY c.id,c.title,c.code
+        )
+        SELECT c.id,c.title,c.code,c.unit_count,
+          (SELECT COUNT(*)::int FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id
+           WHERE u.content_id=c.id AND m.status='available') AS video_count
+        FROM movie_flags c WHERE c.complete=TRUE ORDER BY c.title LIMIT $1 OFFSET $2
+      `,[pageSize,offset]),
+      pool.query(`
+        WITH unit_flags AS (
+          SELECT u.id,u.content_id,
+            BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='720p') AS has_uzbek_720,
+            BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality)) IN ('480p','360p')) AS has_economical,
+            COUNT(DISTINCT LOWER(BTRIM(m.language))) FILTER (WHERE m.status='available' AND NULLIF(BTRIM(m.language),'') IS NOT NULL) AS language_count
+          FROM content_units u LEFT JOIN media_variants m ON m.content_unit_id=u.id
+          WHERE u.unit_type IN ('movie_main','movie_part') GROUP BY u.id,u.content_id
+        ), movie_flags AS (
+          SELECT c.id,BOOL_AND(COALESCE(f.has_uzbek_720,FALSE) AND COALESCE(f.has_economical,FALSE)
+            AND COALESCE(f.language_count,0)>=2) AS complete
+          FROM contents c JOIN unit_flags f ON f.content_id=c.id
+          WHERE c.type='movie' AND c.status='active' GROUP BY c.id
+        ) SELECT COUNT(*)::int AS total FROM movie_flags WHERE complete=TRUE
+      `)
+    ]);
+    return { items: items.rows, total: total.rows[0].total };
+  }
+
   async function getActivity() {
     const [summary, dailyViews, dailyUsers, dailySearches] = await Promise.all([
       pool.query(`
@@ -154,7 +198,7 @@ function createAdminStatsRepository(pool) {
     return { summary: summary.rows[0], dailyViews: dailyViews.rows, dailyUsers: dailyUsers.rows, dailySearches: dailySearches.rows };
   }
 
-  return { getOverview, listUsers, getUserDetails, listMovies, getActivity };
+  return { getOverview, listUsers, getUserDetails, listMovies, listCompleteMovies, getActivity };
 }
 
 module.exports = { createAdminStatsRepository };
