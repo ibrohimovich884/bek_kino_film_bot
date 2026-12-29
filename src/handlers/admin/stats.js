@@ -61,7 +61,7 @@ module.exports = function registerAdminStatsHandlers({ bot, adminStatsRepository
     if (!u) return ctx.reply('Foydalanuvchi topilmadi.');
     const text = `👤 <b>FOYDALANUVCHI PROFILI</b>\n\nIsm: ${safe(u.first_name)}\nUsername: ${u.username ? '@'+safe(u.username) : '—'}\nTelegram ID: <code>${u.telegram_user_id}</code>\nBirinchi faollik: ${date(u.first_seen_at)}\nOxirgi faollik: ${date(u.last_seen_at)}\n\n🎬 Video yuborilishlari: <b>${u.deliveries}</b>\n🍿 Noyob kinolar: <b>${u.unique_movies}</b>\n🔎 Qidiruvlar: <b>${u.searches}</b>\n❤️ Sevimlilar: <b>${u.favorites}</b>\n⭐ Reytinglar: <b>${u.ratings}</b>\n👥 Taklif qilgan do‘stlari: <b>${u.invited_friends}</b>\n💎 Pullik obuna: <b>${u.paid_active ? 'Faol' : 'Faol emas'}</b>\nObuna muddati: ${date(u.paid_until)}`;
     return ctx.reply(text, { parse_mode: 'HTML', ...keyboard([
-      [Markup.button.callback('🎬 Ko‘rgan kinolari', 'stats:useractivity:'+telegramUserId+':watched:0')],
+      [Markup.button.callback('🎬 Video olgan kinolari', 'stats:useractivity:'+telegramUserId+':watched:0')],
       [Markup.button.callback('🔎 Qidiruv tarixi', 'stats:useractivity:'+telegramUserId+':searches:0')],
       [Markup.button.callback('❤️ Sevimlilari', 'stats:useractivity:'+telegramUserId+':favorites:0')],
       [Markup.button.callback('⭐ Baholagan kinolari', 'stats:useractivity:'+telegramUserId+':ratings:0')],
@@ -95,7 +95,7 @@ module.exports = function registerAdminStatsHandlers({ bot, adminStatsRepository
     const { items, total } = await adminStatsRepository.listMovies({ limit: pageSize, offset: page*pageSize, type, sort });
     const pages = Math.max(1, Math.ceil(total/pageSize));
     const lines = items.length ? items.map((m,i) =>
-      `${page*pageSize+i+1}. <b>${safe(m.title)}</b> · <code>${safe(m.code)}</code>\n   👤 ${m.viewers} user · ▶️ ${m.deliveries} yuborilish\n   ⭐ ${m.average_rating ?? '—'} (${m.rating_count}) · 🎞 ${m.available_variants} variant`
+      `${page*pageSize+i+1}. <b>${safe(m.title)}</b> · <code>${safe(m.code)}</code>\n   👤 ${m.viewers} user · ▶️ ${m.deliveries} yuborilish\n   ⭐ ${m.average_rating ?? '—'} · 🎞 ${m.available_variants} variant`
     ).join('\n\n') : 'Kinolar topilmadi.';
     const rows = [
       [Markup.button.callback('🎬 Kinolar', 'stats:movies:0:movie:deliveries'), Markup.button.callback('📺 Seriallar', 'stats:movies:0:series:deliveries')],
@@ -149,6 +149,10 @@ module.exports = function registerAdminStatsHandlers({ bot, adminStatsRepository
   bot.action('admin:stats', async ctx => { if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q.', {show_alert:true}); await ctx.answerCbQuery(); return sendStats(ctx); });
   bot.action(/^stats:users:(\d+):(deliveries|recent|newest)$/, ctx => showUsers(ctx, Number(ctx.match[1]), ctx.match[2]));
   bot.action(/^stats:user:(\d+)$/, ctx => showUser(ctx, ctx.match[1]));
+  bot.action(/^stats:useractivity:(\d+):(watched|searches|favorites|ratings):(\d+)$/, async ctx => {
+    await ctx.answerCbQuery();
+    return showUserActivity(ctx, ctx.match[1], ctx.match[2], Number(ctx.match[3]));
+  });
   bot.action(/^stats:movies:(\d+):(movie|series|all):(deliveries|rating|newest)$/, ctx => showMovies(ctx, Number(ctx.match[1]), ctx.match[2], ctx.match[3]));
   bot.action('stats:activity', async ctx => { await ctx.answerCbQuery(); return showActivity(ctx); });
   bot.action(/^stats:complete:(\d+)$/, ctx => showCompleteUploads(ctx, Number(ctx.match[1])));
