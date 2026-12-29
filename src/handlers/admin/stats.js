@@ -91,6 +91,10 @@ module.exports = function registerAdminStatsHandlers({ bot, adminStatsRepository
     return ctx.reply(message, { parse_mode: 'HTML', ...keyboard([[Markup.button.callback('🔄 Yangilash', 'stats:activity')],[Markup.button.callback('⬅️ Umumiy statistika', 'admin:stats')]]) });
   }
 
+  bot.hears(/^\/stats\/users(?:@\w+)?(?:\s|$)/i, ctx => showUsers(ctx));
+  bot.hears(/^\/stats\/movies(?:@\w+)?(?:\s|$)/i, ctx => showMovies(ctx));
+  bot.hears(/^\/stats\/activity(?:@\w+)?(?:\s|$)/i, ctx => showActivity(ctx));
+
   bot.command('stats', ctx => {
     const suffix = (ctx.message.text || '').replace(/^\/stats(?:@\w+)?/i, '').trim().toLowerCase();
     if (suffix === '/users' || suffix === 'users') return showUsers(ctx);
