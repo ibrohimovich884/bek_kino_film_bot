@@ -125,6 +125,6 @@ test('complete movies require all four available Uzbek qualities on every movie 
   for (const quality of ['1080p', '720p', '480p', '360p']) {
     assert.match(sql, new RegExp(`LOWER\\(BTRIM\\(m\\.quality\\)\\)='${quality}'`));
   }
-  assert.match(sql, /LOWER\\(BTRIM\\(m\\.language\\)\\)='uzbek'/);
+  assert.match(sql, /LOWER\(BTRIM\(m\.language\)\)='uzbek'/);
   assert.doesNotMatch(sql, /language_count|has_economical/);
 });
