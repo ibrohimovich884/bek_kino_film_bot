@@ -22,6 +22,7 @@ module.exports = function registerAdminStatsHandlers({ bot, adminStatsRepository
         [Markup.button.callback('👥 Foydalanuvchilar', 'stats:users:0:deliveries')],
         [Markup.button.callback('🎬 Kinolar', 'stats:movies:0:movie:deliveries')],
         [Markup.button.callback('📈 Faollik', 'stats:activity')],
+        [Markup.button.callback('🔎 Qidiruvlar tarixi', 'stats:searches')],
         [Markup.button.callback('📋 To‘liq yuklangan kinolar', 'stats:complete:0')],
         [Markup.button.callback('🔄 Yangilash', 'admin:stats')],
         [Markup.button.callback('⬅️ Admin menyusi', 'admin:commands')]
@@ -144,6 +145,7 @@ module.exports = function registerAdminStatsHandlers({ bot, adminStatsRepository
     if (suffix === '/users' || suffix === 'users') return showUsers(ctx);
     if (suffix === '/movies' || suffix === 'movies') return showMovies(ctx);
     if (suffix === '/activity' || suffix === 'activity') return showActivity(ctx);
+    if (suffix === '/searches' || suffix === 'searches') return showSearchStats(ctx);
     return sendStats(ctx);
   });
   bot.action('admin:stats', async ctx => { if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q.', {show_alert:true}); await ctx.answerCbQuery(); return sendStats(ctx); });
@@ -155,7 +157,9 @@ module.exports = function registerAdminStatsHandlers({ bot, adminStatsRepository
   });
   bot.action(/^stats:movies:(\d+):(movie|series|all):(deliveries|rating|newest)$/, ctx => showMovies(ctx, Number(ctx.match[1]), ctx.match[2], ctx.match[3]));
   bot.action('stats:activity', async ctx => { await ctx.answerCbQuery(); return showActivity(ctx); });
+  bot.action('stats:searches', ctx => showSearchStats(ctx));
+  bot.action(/^stats:searches:(today|week|month|all):(\\d+)$/, ctx => showSearchHistory(ctx, ctx.match[1], Number(ctx.match[2])));
   bot.action(/^stats:complete:(\d+)$/, ctx => showCompleteUploads(ctx, Number(ctx.match[1])));
 
-  return { sendStats, showUsers, showUser, showUserActivity, showMovies, showActivity, showCompleteUploads };
+  return { sendStats, showUsers, showUser, showUserActivity, showMovies, showActivity, showSearchStats, showSearchHistory, showCompleteUploads };
 };
