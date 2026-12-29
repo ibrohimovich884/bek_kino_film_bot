@@ -35,10 +35,14 @@ module.exports = function registerAdminStatsHandlers({ bot, adminStatsRepository
     const lines = items.length ? items.map((u,i) =>
       `${page*pageSize+i+1}. <b>${safe(u.first_name || 'Nomsiz user')}</b> ${u.username ? '@'+safe(u.username) : ''}\n   🎬 ${u.deliveries} yuborilish · ${u.unique_movies} noyob kino\n   🆔 <code>${u.telegram_user_id}</code>`
     ).join('\n\n') : 'Foydalanuvchilar topilmadi.';
-    const rows = [
+    const rows = items.map(u => [Markup.button.callback(
+      '👤 ' + String(u.first_name || 'Nomsiz').slice(0,24) + ' · ' + u.deliveries,
+      'stats:user:' + u.telegram_user_id
+    )]);
+    rows.unshift(
       [Markup.button.callback('🎞 Ko‘p video olganlar', 'stats:users:0:deliveries'), Markup.button.callback('🕒 Yaqinda faol', 'stats:users:0:recent')],
       [Markup.button.callback('🆕 Yangi qo‘shilganlar', 'stats:users:0:newest')]
-    ];
+    );
     const nav = [];
     if (page > 0) nav.push(Markup.button.callback('⬅️ Oldingi', `stats:users:${page-1}:${sort}`));
     if ((page+1)*pageSize < total) nav.push(Markup.button.callback('Keyingi ➡️', `stats:users:${page+1}:${sort}`));
@@ -51,6 +55,7 @@ module.exports = function registerAdminStatsHandlers({ bot, adminStatsRepository
 
   async function showUser(ctx, telegramUserId) {
     if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q.', { show_alert: true });
+    if (ctx.callbackQuery) await ctx.answerCbQuery();
     const u = await adminStatsRepository.getUserDetails(telegramUserId);
     if (!u) return ctx.reply('Foydalanuvchi topilmadi.');
     const text = `👤 <b>FOYDALANUVCHI PROFILI</b>\n\nIsm: ${safe(u.first_name)}\nUsername: ${u.username ? '@'+safe(u.username) : '—'}\nTelegram ID: <code>${u.telegram_user_id}</code>\nBirinchi faollik: ${date(u.first_seen_at)}\nOxirgi faollik: ${date(u.last_seen_at)}\n\n🎬 Video yuborilishlari: <b>${u.deliveries}</b>\n🍿 Noyob kinolar: <b>${u.unique_movies}</b>\n🔎 Qidiruvlar: <b>${u.searches}</b>\n❤️ Sevimlilar: <b>${u.favorites}</b>\n⭐ Reytinglar: <b>${u.ratings}</b>\n👥 Taklif qilgan do‘stlari: <b>${u.invited_friends}</b>\n💎 Pullik obuna: <b>${u.paid_active ? 'Faol' : 'Faol emas'}</b>\nObuna muddati: ${date(u.paid_until)}`;
