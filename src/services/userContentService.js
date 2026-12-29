@@ -2,7 +2,7 @@
 module.exports = function createUserContentService({
   config, bot, Markup, homeKeyboard, escapeHtml, fitCaptionLines, contentByCode,
   contentRepository, mediaRepository, userRepository, ratingRepository,
-  favoriteRepository, historyRepository, viewEventRepository
+  favoriteRepository, viewEventRepository
 }) {
 function searchPromptKeyboard() {
   return Markup.inlineKeyboard([
