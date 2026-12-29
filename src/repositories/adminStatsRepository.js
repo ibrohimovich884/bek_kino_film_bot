@@ -228,7 +228,40 @@ function createAdminStatsRepository(pool) {
     return { summary: summary.rows[0], dailyViews: dailyViews.rows, dailyUsers: dailyUsers.rows, dailySearches: dailySearches.rows };
   }
 
-  return { getOverview, listUsers, getUserDetails, getUserActivity, listMovies, listCompleteMovies, getActivity };
+
+  async function getSearchSummary() {
+    const result = await pool.query(`
+      SELECT
+        COUNT(*)::int AS total,
+        COUNT(*) FILTER (WHERE created_at >= date_trunc('day', NOW() AT TIME ZONE 'Asia/Tashkent') AT TIME ZONE 'Asia/Tashkent')::int AS today,
+        COUNT(*) FILTER (WHERE created_at >= date_trunc('week', NOW() AT TIME ZONE 'Asia/Tashkent') AT TIME ZONE 'Asia/Tashkent')::int AS week,
+        COUNT(*) FILTER (WHERE created_at >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Tashkent') AT TIME ZONE 'Asia/Tashkent')::int AS month,
+        COUNT(*) FILTER (WHERE found=TRUE)::int AS found,
+        COUNT(*) FILTER (WHERE found=FALSE)::int AS not_found
+      FROM search_logs
+    `);
+    return result.rows[0];
+  }
+
+  async function getSearchHistory(period = 'all', { limit = 15, offset = 0 } = {}) {
+    const allowedPeriods = ['today', 'week', 'month', 'all'];
+    if (!allowedPeriods.includes(period)) throw new Error('Unknown search period');
+    const where = `
+      ($1='all'
+        OR ($1='today' AND created_at >= date_trunc('day', NOW() AT TIME ZONE 'Asia/Tashkent') AT TIME ZONE 'Asia/Tashkent')
+        OR ($1='week' AND created_at >= date_trunc('week', NOW() AT TIME ZONE 'Asia/Tashkent') AT TIME ZONE 'Asia/Tashkent')
+        OR ($1='month' AND created_at >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Tashkent') AT TIME ZONE 'Asia/Tashkent'))
+    `;
+    const [items, total] = await Promise.all([
+      pool.query(`SELECT id,telegram_user_id,searched_value,found,created_at
+        FROM search_logs WHERE ${where}
+        ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3`, [period, Number(limit), Number(offset)]),
+      pool.query(`SELECT COUNT(*)::int AS total FROM search_logs WHERE ${where}`, [period])
+    ]);
+    return { items: items.rows, total: total.rows[0].total };
+  }
+
+  return { getOverview, listUsers, getUserDetails, getUserActivity, listMovies, listCompleteMovies, getActivity, getSearchSummary, getSearchHistory };
 }
 
 module.exports = { createAdminStatsRepository };
