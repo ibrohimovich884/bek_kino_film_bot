@@ -31,6 +31,7 @@ module.exports = function registerAdminMenuHandlers({ bot, isAdmin, adminMenuKey
 /stats/users — foydalanuvchilar statistikasi
 /stats/movies — kinolar va seriallar statistikasi
 /stats/activity — faollik statistikasi
+/stats/searches — qidiruvlar statistikasi va tarixini nusxalash
 /cancel — joriy admin jarayonini bekor qilish
 
 📌 <b>Admin bo‘limlari</b>
