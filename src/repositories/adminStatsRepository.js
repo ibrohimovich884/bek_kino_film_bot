@@ -100,19 +100,24 @@ function createAdminStatsRepository(pool) {
       sort === 'newest' ? 'c.id DESC' : 'deliveries DESC,viewers DESC,c.title';
     const [items,total] = await Promise.all([
       pool.query(`
+        WITH view_counts AS (
+          SELECT content_id,COUNT(DISTINCT telegram_user_id)::int AS viewers,COUNT(*)::int AS deliveries
+          FROM content_view_events GROUP BY content_id
+        ), rating_counts AS (
+          SELECT content_id,ROUND(AVG(rating)::numeric,1) AS average_rating,
+                 COUNT(DISTINCT telegram_user_id)::int AS rating_count
+          FROM content_ratings GROUP BY content_id
+        )
         SELECT c.id,c.title,c.code,c.type,
-          COUNT(DISTINCT e.telegram_user_id)::int AS viewers,
-          COUNT(e.id)::int AS deliveries,
-          ROUND(AVG(r.rating)::numeric,1) AS average_rating,
-          COUNT(DISTINCT r.telegram_user_id)::int AS rating_count,
+          COALESCE(v.viewers,0) AS viewers,COALESCE(v.deliveries,0) AS deliveries,
+          r.average_rating,COALESCE(r.rating_count,0) AS rating_count,
           (SELECT COUNT(*)::int FROM media_variants m JOIN content_units u ON u.id=m.content_unit_id
            WHERE u.content_id=c.id AND m.status='available') AS available_variants
         FROM contents c
-        LEFT JOIN content_view_events e ON e.content_id=c.id
-        LEFT JOIN content_ratings r ON r.content_id=c.id
+        LEFT JOIN view_counts v ON v.content_id=c.id
+        LEFT JOIN rating_counts r ON r.content_id=c.id
         WHERE c.status='active' AND ($1='all' OR c.type=$1)
           AND ($2='' OR c.title ILIKE $2 OR COALESCE(c.code,'') ILIKE $2)
-        GROUP BY c.id,c.title,c.code,c.type
         ORDER BY ${orderBy}
         LIMIT $3 OFFSET $4
       `, [type,`%${search.trim()}%`,Number(limit),Number(offset)]),
