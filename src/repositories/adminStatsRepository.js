@@ -7,8 +7,8 @@ function createAdminStatsRepository(pool) {
       pool.query("SELECT COUNT(*)::int n FROM media_variants WHERE status IN ('draft','awaiting_video','error')"),
       pool.query('SELECT COUNT(*)::int n FROM users'),
       pool.query("SELECT COUNT(*)::int n,COALESCE(SUM(start_count),0)::int total FROM users WHERE started_at IS NOT NULL"),
-      pool.query('SELECT COUNT(DISTINCT telegram_user_id)::int n,COALESCE(SUM(view_count),0)::int total FROM content_views'),
-      pool.query("SELECT c.title,c.code,COUNT(DISTINCT v.telegram_user_id)::int AS viewers, COALESCE(SUM(v.view_count),0)::int AS plays FROM contents c JOIN content_views v ON v.content_id=c.id WHERE c.status='active' GROUP BY c.id ORDER BY viewers DESC,plays DESC LIMIT 10"),
+      pool.query('SELECT COUNT(DISTINCT telegram_user_id)::int n,COUNT(*)::int total FROM content_view_events'),
+      pool.query("SELECT c.title,c.code,COUNT(DISTINCT v.telegram_user_id)::int AS viewers,COUNT(v.id)::int AS plays FROM contents c JOIN content_view_events v ON v.content_id=c.id WHERE c.status='active' GROUP BY c.id ORDER BY viewers DESC,plays DESC LIMIT 10"),
       pool.query('SELECT COUNT(*)::int n FROM user_favorites'),
       pool.query(`WITH unit_flags AS (
         SELECT u.id,u.content_id,
