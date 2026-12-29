@@ -31,16 +31,17 @@ function createAdminStatsRepository(pool) {
     const complete = await pool.query(`
       WITH unit_flags AS (
         SELECT u.id,u.content_id,
-          BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='720p') AS has_uzbek_720,
-          BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality)) IN ('480p','360p')) AS has_economical,
-          COUNT(DISTINCT LOWER(BTRIM(m.language))) FILTER (WHERE m.status='available' AND NULLIF(BTRIM(m.language),'') IS NOT NULL) AS language_count
+          BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='1080p') AS has_uzbek_1080,
+            BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='720p') AS has_uzbek_720,
+            BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='480p') AS has_uzbek_480,
+            BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='360p') AS has_uzbek_360
         FROM content_units u
         LEFT JOIN media_variants m ON m.content_unit_id=u.id
         WHERE u.unit_type IN ('movie_main','movie_part')
         GROUP BY u.id,u.content_id
       ), movie_flags AS (
-        SELECT c.id,BOOL_AND(COALESCE(f.has_uzbek_720,FALSE)
-          AND COALESCE(f.has_economical,FALSE) AND COALESCE(f.language_count,0)>=2) AS complete
+        SELECT c.id,BOOL_AND(COALESCE(f.has_uzbek_1080,FALSE) AND COALESCE(f.has_uzbek_720,FALSE)
+          AND COALESCE(f.has_uzbek_480,FALSE) AND COALESCE(f.has_uzbek_360,FALSE)) AS complete
         FROM contents c JOIN unit_flags f ON f.content_id=c.id
         WHERE c.type='movie' AND c.status='active'
         GROUP BY c.id
@@ -165,16 +166,17 @@ function createAdminStatsRepository(pool) {
       pool.query(`
         WITH unit_flags AS (
           SELECT u.id,u.content_id,
+            BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='1080p') AS has_uzbek_1080,
             BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='720p') AS has_uzbek_720,
-            BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality)) IN ('480p','360p')) AS has_economical,
-            COUNT(DISTINCT LOWER(BTRIM(m.language))) FILTER (WHERE m.status='available' AND NULLIF(BTRIM(m.language),'') IS NOT NULL) AS language_count
+            BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='480p') AS has_uzbek_480,
+            BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='360p') AS has_uzbek_360
           FROM content_units u LEFT JOIN media_variants m ON m.content_unit_id=u.id
           WHERE u.unit_type IN ('movie_main','movie_part')
           GROUP BY u.id,u.content_id
         ), movie_flags AS (
           SELECT c.id,c.title,c.code,
-            BOOL_AND(COALESCE(f.has_uzbek_720,FALSE) AND COALESCE(f.has_economical,FALSE)
-              AND COALESCE(f.language_count,0)>=2) AS complete,
+            BOOL_AND(COALESCE(f.has_uzbek_1080,FALSE) AND COALESCE(f.has_uzbek_720,FALSE)
+              AND COALESCE(f.has_uzbek_480,FALSE) AND COALESCE(f.has_uzbek_360,FALSE)) AS complete,
             COUNT(f.id)::int AS unit_count
           FROM contents c JOIN unit_flags f ON f.content_id=c.id
           WHERE c.type='movie' AND c.status='active'
@@ -188,14 +190,15 @@ function createAdminStatsRepository(pool) {
       pool.query(`
         WITH unit_flags AS (
           SELECT u.id,u.content_id,
+            BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='1080p') AS has_uzbek_1080,
             BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='720p') AS has_uzbek_720,
-            BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality)) IN ('480p','360p')) AS has_economical,
-            COUNT(DISTINCT LOWER(BTRIM(m.language))) FILTER (WHERE m.status='available' AND NULLIF(BTRIM(m.language),'') IS NOT NULL) AS language_count
+            BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='480p') AS has_uzbek_480,
+            BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='360p') AS has_uzbek_360
           FROM content_units u LEFT JOIN media_variants m ON m.content_unit_id=u.id
           WHERE u.unit_type IN ('movie_main','movie_part') GROUP BY u.id,u.content_id
         ), movie_flags AS (
-          SELECT c.id,BOOL_AND(COALESCE(f.has_uzbek_720,FALSE) AND COALESCE(f.has_economical,FALSE)
-            AND COALESCE(f.language_count,0)>=2) AS complete
+          SELECT c.id,BOOL_AND(COALESCE(f.has_uzbek_1080,FALSE) AND COALESCE(f.has_uzbek_720,FALSE)
+              AND COALESCE(f.has_uzbek_480,FALSE) AND COALESCE(f.has_uzbek_360,FALSE)) AS complete
           FROM contents c JOIN unit_flags f ON f.content_id=c.id
           WHERE c.type='movie' AND c.status='active' GROUP BY c.id
         ) SELECT COUNT(*)::int AS total FROM movie_flags WHERE complete=TRUE
