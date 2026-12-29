@@ -109,3 +109,22 @@ test('search history rejects unsupported period values', async () => {
   const repo = createAdminStatsRepository(createPoolStub());
   await assert.rejects(() => repo.getSearchHistory('year'), /Unknown search period/);
 });
+
+
+test('complete movies require all four available Uzbek qualities on every movie unit', async () => {
+  const pool = createPoolStub([
+    { rows: [{ id: 1, title: 'Film', code: '12345678', unit_count: 1, video_count: 4 }] },
+    { rows: [{ total: 1 }] }
+  ]);
+  const repo = createAdminStatsRepository(pool);
+  const result = await repo.listCompleteMovies(15, 0);
+
+  assert.equal(result.total, 1);
+  assert.equal(result.items[0].video_count, 4);
+  const sql = pool.calls.map(call => call.sql).join('\\n');
+  for (const quality of ['1080p', '720p', '480p', '360p']) {
+    assert.match(sql, new RegExp(`LOWER\\(BTRIM\\(m\\.quality\\)\\)='${quality}'`));
+  }
+  assert.match(sql, /LOWER\\(BTRIM\\(m\\.language\\)\\)='uzbek'/);
+  assert.doesNotMatch(sql, /language_count|has_economical/);
+});
