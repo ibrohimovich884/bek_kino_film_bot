@@ -83,7 +83,7 @@ async function showContent(ctx,content,{page=0,keyboardOnly=false}={}) {
     qualities.length ? '🎞 '+qualities.map(escapeHtml).join(', ') : null,
     '',
     mine ? '🗳 Sizning bahoyingiz: '+mine.rating+'/5' : null,
-    '⭐ Reyting: '+(rating.average===null?'—':rating.average+'/5')+' ('+rating.count+')',
+    '⭐ Reyting: '+(rating.average===null?'—':rating.average+'/5'),
     '🔢 Kod: <code>'+escapeHtml(content.code)+'</code>'
   ].filter(line=>line!==null),1024);
 
@@ -163,7 +163,7 @@ async function sendRatingPrompt(ctx,contentId) {
   const {title,average:avg,count,my_rating:myRating}=item;
   const text=[
     `⭐ <b>${escapeHtml(title)}</b> filmini baholang!`,
-    `BEK reytingi: ${avg===null?'Hali baholanmagan':avg+'/5'} (${count} ta baho)`,
+    `BEK reytingi: ${avg===null?'—':avg+'/5'}`,
     myRating!==null ? `Sizning bahoyingiz: ${myRating}/5. Uni o‘zgartirishingiz mumkin.` : '1 dan 5 gacha baho tanlang.'
   ].join('\n');
   return ctx.reply(text,{
