@@ -22,6 +22,7 @@ module.exports = function registerAdminStatsHandlers({ bot, adminStatsRepository
         [Markup.button.callback('👥 Foydalanuvchilar', 'stats:users:0:deliveries')],
         [Markup.button.callback('🎬 Kinolar', 'stats:movies:0:movie:deliveries')],
         [Markup.button.callback('📈 Faollik', 'stats:activity')],
+        [Markup.button.callback('📋 To‘liq yuklangan kinolar', 'stats:complete:0')],
         [Markup.button.callback('🔄 Yangilash', 'admin:stats')],
         [Markup.button.callback('⬅️ Admin menyusi', 'admin:commands')]
       ]) }
@@ -83,6 +84,22 @@ module.exports = function registerAdminStatsHandlers({ bot, adminStatsRepository
     return ctx.reply(message, { parse_mode: 'HTML', ...keyboard(rows) });
   }
 
+  async function showCompleteUploads(ctx, page = 0) {
+    if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q.', { show_alert: true });
+    const { items, total } = await adminStatsRepository.listCompleteMovies(15, page * 15);
+    const pages = Math.max(1, Math.ceil(total / 15));
+    const lines = items.length ? items.map((m,i) => `${page*15+i+1}. 🎬 <b>${safe(m.title)}</b> · <code>${safe(m.code)}</code>\n   📂 ${m.unit_count} qism · 🎞 ${m.video_count} video`).join('\n\n') : 'To‘liq yuklangan kino topilmadi.';
+    const rows = [];
+    const nav = [];
+    if (page > 0) nav.push(Markup.button.callback('⬅️ Oldingi', `stats:complete:${page-1}`));
+    if ((page+1)*15 < total) nav.push(Markup.button.callback('Keyingi ➡️', `stats:complete:${page+1}`));
+    if (nav.length) rows.push(nav);
+    rows.push([Markup.button.callback('⬅️ Umumiy statistika', 'admin:stats')]);
+    const message = `📋 <b>TO‘LIQ YUKLANGAN KINOLAR</b>\nJami: ${total} ta · ${page+1}/${pages}-sahifa\nMezon: o‘zbekcha 720p + o‘zbekcha 480p/360p + kamida 2 til.\n\n${lines}`;
+    if (ctx.callbackQuery) { await ctx.answerCbQuery(); return ctx.editMessageText(message, { parse_mode: 'HTML', ...keyboard(rows) }); }
+    return ctx.reply(message, { parse_mode: 'HTML', ...keyboard(rows) });
+  }
+
   async function showActivity(ctx) {
     if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
     const a = await adminStatsRepository.getActivity();
@@ -107,11 +124,7 @@ module.exports = function registerAdminStatsHandlers({ bot, adminStatsRepository
   bot.action(/^stats:user:(\d+)$/, ctx => showUser(ctx, ctx.match[1]));
   bot.action(/^stats:movies:(\d+):(movie|series|all):(deliveries|rating|newest)$/, ctx => showMovies(ctx, Number(ctx.match[1]), ctx.match[2], ctx.match[3]));
   bot.action('stats:activity', async ctx => { await ctx.answerCbQuery(); return showActivity(ctx); });
-  bot.action(/^stats:complete:(\d+)$/, async ctx => {
-    if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q.', {show_alert:true});
-    await ctx.answerCbQuery();
-    return ctx.reply('To‘liq yuklangan kinolar ro‘yxati keyingi bosqichda qayta ulanadi.');
-  });
+  bot.action(/^stats:complete:(\d+)$/, ctx => showCompleteUploads(ctx, Number(ctx.match[1])));
 
-  return { sendStats, showUsers, showUser, showMovies, showActivity };
+  return { sendStats, showUsers, showUser, showMovies, showActivity, showCompleteUploads };
 };
