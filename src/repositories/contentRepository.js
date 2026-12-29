@@ -133,8 +133,8 @@ function createContentRepository(pool) {
            WHERE u.content_id=c.id AND m.status='available'
          )
        GROUP BY c.id
-       HAVING COUNT(cr.rating)>0
-       ORDER BY (SUM(cr.rating)+5*(SELECT AVG(rating) FROM content_ratings))/(COUNT(cr.rating)+5) DESC,
+       HAVING COUNT(DISTINCT cr.telegram_user_id)>=10
+       ORDER BY (SUM(cr.rating)+5*(SELECT AVG(rating) FROM content_ratings))/(COUNT(DISTINCT cr.telegram_user_id)+5) DESC,
          COUNT(cr.rating) DESC
        LIMIT 10`
     );
