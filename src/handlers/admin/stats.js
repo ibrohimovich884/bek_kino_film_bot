@@ -123,7 +123,7 @@ module.exports = function registerAdminStatsHandlers({ bot, adminStatsRepository
     if ((page+1)*15 < total) nav.push(Markup.button.callback('Keyingi ➡️', `stats:complete:${page+1}`));
     if (nav.length) rows.push(nav);
     rows.push([Markup.button.callback('⬅️ Umumiy statistika', 'admin:stats')]);
-    const message = `📋 <b>TO‘LIQ YUKLANGAN KINOLAR</b>\nJami: ${total} ta · ${page+1}/${pages}-sahifa\nMezon: o‘zbekcha 720p + o‘zbekcha 480p/360p + kamida 2 til.\n\n${lines}`;
+    const message = `📋 <b>TO‘LIQ YUKLANGAN KINOLAR</b>\nJami: ${total} ta · ${page+1}/${pages}-sahifa\nMezon: o‘zbekcha 1080p + 720p + 480p + 360p (to‘rttalasi ham shart).\n\n${lines}`;
     if (ctx.callbackQuery) { await ctx.answerCbQuery(); return ctx.editMessageText(message, { parse_mode: 'HTML', ...keyboard(rows) }); }
     return ctx.reply(message, { parse_mode: 'HTML', ...keyboard(rows) });
   }
