@@ -14,6 +14,7 @@ const { createUserRepository } = require('./repositories/userRepository');
 const { createRatingRepository } = require('./repositories/ratingRepository');
 const { createFavoriteRepository } = require('./repositories/favoriteRepository');
 const { createHistoryRepository } = require('./repositories/historyRepository');
+const { createViewEventRepository } = require('./repositories/viewEventRepository');
 const { createAdminAuthRepository } = require('./repositories/adminAuthRepository');
 const { createAdminCatalogRepository } = require('./repositories/adminCatalogRepository');
 const { createAdminStatsRepository } = require('./repositories/adminStatsRepository');
@@ -50,6 +51,7 @@ const userRepository = createUserRepository(pool);
 const ratingRepository = createRatingRepository(pool);
 const favoriteRepository = createFavoriteRepository(pool);
 const historyRepository = createHistoryRepository(pool);
+const viewEventRepository = createViewEventRepository(pool);
 const adminAuthRepository = createAdminAuthRepository(pool);
 const adminCatalogRepository = createAdminCatalogRepository(pool);
 const adminStatsRepository = createAdminStatsRepository(pool);
@@ -71,7 +73,7 @@ const adminSession = adminSessions.getByTelegramUserId;
 const userContentService = createUserContentService({
   config, bot, Markup, homeKeyboard, escapeHtml, fitCaptionLines, contentByCode,
   contentRepository, mediaRepository, userRepository, ratingRepository,
-  favoriteRepository, historyRepository
+  favoriteRepository, viewEventRepository
 });
 const { catalogNotFound, touchUser, sendHome, showContent, showVariants, search, sendVariant } = userContentService;
 const adminUsers = createAdminLoginStore(pool);

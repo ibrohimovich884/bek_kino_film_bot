@@ -6,6 +6,7 @@ const { createUserRepository } = require('../src/repositories/userRepository');
 const { createRatingRepository } = require('../src/repositories/ratingRepository');
 const { createFavoriteRepository } = require('../src/repositories/favoriteRepository');
 const { createHistoryRepository } = require('../src/repositories/historyRepository');
+const { createViewEventRepository } = require('../src/repositories/viewEventRepository');
 
 function createPoolStub() {
   const calls = [];
@@ -55,6 +56,7 @@ test('user, rating, favorites and history repositories preserve identifiers as p
   const ratings = createRatingRepository(pool);
   const favorites = createFavoriteRepository(pool);
   const history = createHistoryRepository(pool);
+  const viewEvents = createViewEventRepository(pool);
 
   await users.touch({ telegramUserId: 101, firstName: 'Test', username: 'test' });
   await users.registerStart({ telegramUserId: 101, firstName: 'Test', username: 'test' });
@@ -71,7 +73,7 @@ test('user, rating, favorites and history repositories preserve identifiers as p
   await favorites.addIfContentExists(12, 101);
   await history.listByUser(101);
   await history.clearByUser(101);
-  await history.recordView(12, 101);
+  await viewEvents.recordView(12, 101);
 
   assert.equal(pool.calls.length, 17);
   assert.deepEqual(pool.calls[0].params, [101, 'Test', 'test']);
@@ -80,5 +82,8 @@ test('user, rating, favorites and history repositories preserve identifiers as p
   assert.deepEqual(pool.calls[4].params, [101, 12, '12345678', true]);
   assert.deepEqual(pool.calls[8].params, [12, 101, 5]);
   assert.deepEqual(pool.calls[16].params, [101, 12]);
+  assert.match(pool.calls[16].sql, /INSERT INTO user_watch_history/);
+  assert.match(pool.calls[16].sql, /INSERT INTO content_view_events/);
+  assert.doesNotMatch(pool.calls[16].sql, /content_views/);
   assert.ok(pool.calls.every(call => Array.isArray(call.params)));
 });

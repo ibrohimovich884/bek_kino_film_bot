@@ -105,9 +105,9 @@ function createContentRepository(pool) {
 
   async function listPopularAvailable() {
     const result = await pool.query(
-      `SELECT c.id,c.title,c.code,COALESCE(SUM(v.view_count),0)::int AS views
+      `SELECT c.id,c.title,c.code,COUNT(v.id)::int AS views
        FROM contents c
-       LEFT JOIN content_views v ON v.content_id=c.id
+       LEFT JOIN content_view_events v ON v.content_id=c.id
        WHERE c.status='active'
          AND EXISTS (
            SELECT 1 FROM media_variants m

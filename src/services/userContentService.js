@@ -2,7 +2,7 @@
 module.exports = function createUserContentService({
   config, bot, Markup, homeKeyboard, escapeHtml, fitCaptionLines, contentByCode,
   contentRepository, mediaRepository, userRepository, ratingRepository,
-  favoriteRepository, historyRepository
+  favoriteRepository, viewEventRepository
 }) {
 function searchPromptKeyboard() {
   return Markup.inlineKeyboard([
@@ -198,7 +198,7 @@ async function sendVariant(ctx,variantId) {
   }
 
   try {
-    await historyRepository.recordView(item.content_id,ctx.from.id);
+    await viewEventRepository.recordView(item.content_id,ctx.from.id);
   } catch(error) {
     console.error('Video sent but view statistics could not be saved:',error);
   }
