@@ -27,7 +27,10 @@ module.exports = function registerAdminMenuHandlers({ bot, isAdmin, adminMenuKey
 /channels — majburiy obuna kanallarini qo‘shish va o‘chirish
 
 📊 <b>Nazorat</b>
-/stats — statistika va to‘liq yuklangan kinolar ro‘yxati
+/stats — umumiy statistika
+/stats/users — foydalanuvchilar statistikasi
+/stats/movies — kinolar va seriallar statistikasi
+/stats/activity — faollik statistikasi
 /cancel — joriy admin jarayonini bekor qilish
 
 📌 <b>Admin bo‘limlari</b>
