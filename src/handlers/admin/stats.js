@@ -1,58 +1,130 @@
-// Admin statistikasi va to‘liq yuklangan kinolar ro‘yxati.
+// Admin statistika: umumiy ko'rsatkichlar, foydalanuvchilar, kinolar va faollik.
 module.exports = function registerAdminStatsHandlers({ bot, adminStatsRepository, Markup, isAdmin, escapeHtml }) {
-bot.action('admin:stats',async ctx=>{
-  if (!isAdmin(ctx)) return ctx.answerCbQuery('Avval /admin orqali kiring.',{show_alert:true});
-  await ctx.answerCbQuery();
-  return sendStats(ctx);
-});
+  const pageSize = 10;
+  const safe = value => escapeHtml(String(value ?? '—'));
+  const date = value => value ? new Date(value).toLocaleString('uz-UZ', { timeZone: 'Asia/Tashkent' }) : '—';
+  const keyboard = rows => Markup.inlineKeyboard(rows);
 
-async function sendStats(ctx) {
-  if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
-  const q=await adminStatsRepository.getOverview();
-  const top=q[7].rows.length ? q[7].rows.map((x,i)=>(i+1)+'. '+escapeHtml(x.title)+' · '+escapeHtml(x.code)+' — '+x.viewers+' odam / '+x.plays+' marta').join('\n') : 'Hozircha ko‘rishlar yo‘q.';
-  await ctx.reply(
-    '📊 <b>BEK KINO STATISTIKASI</b>\n\n'+
-    '🎞 <b>Barcha yuklangan videolar:</b> '+q[0].rows[0].n+' ta\n'+
-    '🎬 <b>Kinolar soni:</b> '+q[1].rows[0].n+' ta\n'+
-    '📺 Seriallar soni: '+q[2].rows[0].n+' ta\n'+
-    '✅ Talabga mos to‘liq yuklangan kinolar: '+q[9].rows[0].n+' ta\n'
-    +'⏳ Yuklanmagan / xatoli video variantlari: '+q[3].rows[0].n+' ta\n\n'+
-    '👥 Bazadagi foydalanuvchilar: '+q[4].rows[0].n+'\n'+
-    '🆕 /start bosgan noyob odamlar: '+q[5].rows[0].n+'\n'+
-    '🔁 Jami /start bosishlar: '+q[5].rows[0].total+'\n\n'+
-    '❤️ Sevimlilarga qo‘shilganlar: '+q[8].rows[0].n+'\n'+
-    '👥 Video olgan noyob foydalanuvchilar: '+q[6].rows[0].n+'\n'+
-    '▶️ Jami video yuborishlar: '+q[6].rows[0].total+'\n\n'+
-    '<b>🔥 TOP 10 ENG KO‘P KO‘RILGAN</b>\n'+top,
-    {parse_mode:'HTML',...Markup.inlineKeyboard([
-      [Markup.button.callback('📋 To‘liq yuklanganlar ro‘yxati','stats:complete:0')],
-      [Markup.button.callback('🔄 Statistikani yangilash','admin:stats')],
-      [Markup.button.callback('⬅️ Admin menyusi','admin:commands')]
-    ])}
-  );
-}
-
-async function showCompleteUploads(ctx,page=0) {
-  if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q.',{show_alert:true});
-  const pageSize=15,offset=Math.max(0,page)*pageSize;
-  const { items, total: count } = await adminStatsRepository.listCompleteMovies(pageSize,offset);
-  const pages=Math.max(1,Math.ceil(count/pageSize));
-  if(!items.length) {
-    await ctx.answerCbQuery();
-    return ctx.reply('📋 Hozircha barcha talablarga javob beradigan to‘liq yuklangan kino yo‘q.',Markup.inlineKeyboard([[Markup.button.callback('🔄 Statistikaga qaytish','admin:stats')],[Markup.button.callback('⬅️ Admin menyusi','admin:commands')]]));
+  async function sendStats(ctx) {
+    if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
+    const s = await adminStatsRepository.getOverview();
+    const top = s.top_movies.length
+      ? s.top_movies.map((x,i) => `${i+1}. ${safe(x.title)} · ${safe(x.code)} — ${x.deliveries} yuborilish / ${x.viewers} user`).join('\n')
+      : 'Hozircha video yuborilishlari yo‘q.';
+    return ctx.reply(
+      '📊 <b>BEK KINO FILM — UMUMIY STATISTIKA</b>\n\n' +
+      `👥 Foydalanuvchilar: <b>${s.total_users}</b>\n🆕 Bugun qo‘shilgan: <b>${s.new_users_today}</b>\n🗓 7 kunda: <b>${s.new_users_7d}</b> · 30 kunda: <b>${s.new_users_30d}</b>\n\n` +
+      `🟢 Faol 24 soat: <b>${s.active_24h}</b>\n🟢 Faol 7 kun: <b>${s.active_7d}</b>\n🟢 Faol 30 kun: <b>${s.active_30d}</b>\n\n` +
+      `🎬 Kinolar: <b>${s.movies}</b> · 📺 Seriallar: <b>${s.series}</b>\n🎞 Mavjud video variantlari: <b>${s.available_videos}</b>\n⏳ Qoralama/xatoli variantlar: <b>${s.unavailable_videos}</b>\n✅ To‘liq mezonga mos kinolar: <b>${s.complete_movies}</b>\n\n` +
+      `▶️ Video yuborilishlari: <b>${s.video_deliveries}</b>\n👤 Video olgan noyob userlar: <b>${s.unique_viewers}</b>\n🔎 Qidiruvlar: <b>${s.searches}</b>\n❤️ Sevimlilar: <b>${s.favorites}</b>\n\n` +
+      '<b>🔥 TOP 10 — VIDEO YUBORILISHI</b>\n' + top,
+      { parse_mode: 'HTML', ...keyboard([
+        [Markup.button.callback('👥 Foydalanuvchilar', 'stats:users:0:deliveries')],
+        [Markup.button.callback('🎬 Kinolar', 'stats:movies:0:movie:deliveries')],
+        [Markup.button.callback('📈 Faollik', 'stats:activity')],
+        [Markup.button.callback('📋 To‘liq yuklangan kinolar', 'stats:complete:0')],
+        [Markup.button.callback('🔄 Yangilash', 'admin:stats')],
+        [Markup.button.callback('⬅️ Admin menyusi', 'admin:commands')]
+      ]) }
+    );
   }
-  const lines=items.map((x,i)=>(offset+i+1)+'. '+'🎬 '+escapeHtml(x.title)+' · <code>'+escapeHtml(x.code)+'</code>\n   📂 '+x.unit_count+' qism · 🎞 '+x.video_count+' ta video').join('\n\n');
-  const nav=[];
-  if(page>0) nav.push(Markup.button.callback('⬅️ Oldingi',`stats:complete:${page-1}`));
-  if((page+1)*pageSize<count) nav.push(Markup.button.callback('Keyingi ➡️',`stats:complete:${page+1}`));
-  const rows=[]; if(nav.length) rows.push(nav);
-  rows.push([Markup.button.callback('🔄 Statistikaga qaytish','admin:stats')],[Markup.button.callback('⬅️ Admin menyusi','admin:commands')]);
-  await ctx.answerCbQuery();
-  return ctx.reply('📋 <b>TO‘LIQ YUKLANGAN KINOLAR</b>\nJami: '+count+' ta · '+(page+1)+'/'+pages+'-sahifa\n\n'+lines,{parse_mode:'HTML',...Markup.inlineKeyboard(rows)});
-}
-bot.action(/^stats:complete:(\d+)$/,async ctx=>showCompleteUploads(ctx,Number(ctx.match[1])));
-bot.command('stats',sendStats);
 
+  async function showUsers(ctx, page = 0, sort = 'deliveries', search = '') {
+    if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q.', { show_alert: true });
+    const { items, total } = await adminStatsRepository.listUsers({ limit: pageSize, offset: page * pageSize, sort, search });
+    const pages = Math.max(1, Math.ceil(total / pageSize));
+    const lines = items.length ? items.map((u,i) =>
+      `${page*pageSize+i+1}. <b>${safe(u.first_name || 'Nomsiz user')}</b> ${u.username ? '@'+safe(u.username) : ''}\n   🎬 ${u.deliveries} yuborilish · ${u.unique_movies} noyob kino\n   🆔 <code>${u.telegram_user_id}</code>`
+    ).join('\n\n') : 'Foydalanuvchilar topilmadi.';
+    const rows = items.map(u => [Markup.button.callback(
+      '👤 ' + String(u.first_name || 'Nomsiz').slice(0,24) + ' · ' + u.deliveries,
+      'stats:user:' + u.telegram_user_id
+    )]);
+    rows.unshift(
+      [Markup.button.callback('🎞 Ko‘p video olganlar', 'stats:users:0:deliveries'), Markup.button.callback('🕒 Yaqinda faol', 'stats:users:0:recent')],
+      [Markup.button.callback('🆕 Yangi qo‘shilganlar', 'stats:users:0:newest')]
+    );
+    const nav = [];
+    if (page > 0) nav.push(Markup.button.callback('⬅️ Oldingi', `stats:users:${page-1}:${sort}`));
+    if ((page+1)*pageSize < total) nav.push(Markup.button.callback('Keyingi ➡️', `stats:users:${page+1}:${sort}`));
+    if (nav.length) rows.push(nav);
+    rows.push([Markup.button.callback('⬅️ Statistikaga qaytish', 'admin:stats')]);
+    const message = `👥 <b>FOYDALANUVCHILAR</b>\nJami: ${total} ta · ${page+1}/${pages}-sahifa\nSaralash: ${sort}\n\n${lines}`;
+    if (ctx.callbackQuery) { await ctx.answerCbQuery(); return ctx.editMessageText(message, { parse_mode: 'HTML', ...keyboard(rows) }); }
+    return ctx.reply(message, { parse_mode: 'HTML', ...keyboard(rows) });
+  }
 
-  return { sendStats, showCompleteUploads };
+  async function showUser(ctx, telegramUserId) {
+    if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q.', { show_alert: true });
+    if (ctx.callbackQuery) await ctx.answerCbQuery();
+    const u = await adminStatsRepository.getUserDetails(telegramUserId);
+    if (!u) return ctx.reply('Foydalanuvchi topilmadi.');
+    const text = `👤 <b>FOYDALANUVCHI PROFILI</b>\n\nIsm: ${safe(u.first_name)}\nUsername: ${u.username ? '@'+safe(u.username) : '—'}\nTelegram ID: <code>${u.telegram_user_id}</code>\nBirinchi faollik: ${date(u.first_seen_at)}\nOxirgi faollik: ${date(u.last_seen_at)}\n\n🎬 Video yuborilishlari: <b>${u.deliveries}</b>\n🍿 Noyob kinolar: <b>${u.unique_movies}</b>\n🔎 Qidiruvlar: <b>${u.searches}</b>\n❤️ Sevimlilar: <b>${u.favorites}</b>\n⭐ Reytinglar: <b>${u.ratings}</b>\n👥 Taklif qilgan do‘stlari: <b>${u.invited_friends}</b>\n💎 Pullik obuna: <b>${u.paid_active ? 'Faol' : 'Faol emas'}</b>\nObuna muddati: ${date(u.paid_until)}`;
+    return ctx.reply(text, { parse_mode: 'HTML', ...keyboard([[Markup.button.callback('⬅️ Foydalanuvchilar', 'stats:users:0:deliveries')]]) });
+  }
+
+  async function showMovies(ctx, page = 0, type = 'movie', sort = 'deliveries') {
+    if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q.', { show_alert: true });
+    const { items, total } = await adminStatsRepository.listMovies({ limit: pageSize, offset: page*pageSize, type, sort });
+    const pages = Math.max(1, Math.ceil(total/pageSize));
+    const lines = items.length ? items.map((m,i) =>
+      `${page*pageSize+i+1}. <b>${safe(m.title)}</b> · <code>${safe(m.code)}</code>\n   👤 ${m.viewers} user · ▶️ ${m.deliveries} yuborilish\n   ⭐ ${m.average_rating ?? '—'} (${m.rating_count}) · 🎞 ${m.available_variants} variant`
+    ).join('\n\n') : 'Kinolar topilmadi.';
+    const rows = [
+      [Markup.button.callback('🎬 Kinolar', 'stats:movies:0:movie:deliveries'), Markup.button.callback('📺 Seriallar', 'stats:movies:0:series:deliveries')],
+      [Markup.button.callback('⭐ Reyting bo‘yicha', `stats:movies:0:${type}:rating`), Markup.button.callback('🆕 Yangi', `stats:movies:0:${type}:newest`)]
+    ];
+    const nav = [];
+    if (page > 0) nav.push(Markup.button.callback('⬅️ Oldingi', `stats:movies:${page-1}:${type}:${sort}`));
+    if ((page+1)*pageSize < total) nav.push(Markup.button.callback('Keyingi ➡️', `stats:movies:${page+1}:${type}:${sort}`));
+    if (nav.length) rows.push(nav);
+    rows.push([Markup.button.callback('⬅️ Statistikaga qaytish', 'admin:stats')]);
+    const message = `🎬 <b>KONTENT STATISTIKASI</b>\nJami: ${total} ta · ${page+1}/${pages}-sahifa\n\n${lines}`;
+    if (ctx.callbackQuery) { await ctx.answerCbQuery(); return ctx.editMessageText(message, { parse_mode: 'HTML', ...keyboard(rows) }); }
+    return ctx.reply(message, { parse_mode: 'HTML', ...keyboard(rows) });
+  }
+
+  async function showCompleteUploads(ctx, page = 0) {
+    if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q.', { show_alert: true });
+    const { items, total } = await adminStatsRepository.listCompleteMovies(15, page * 15);
+    const pages = Math.max(1, Math.ceil(total / 15));
+    const lines = items.length ? items.map((m,i) => `${page*15+i+1}. 🎬 <b>${safe(m.title)}</b> · <code>${safe(m.code)}</code>\n   📂 ${m.unit_count} qism · 🎞 ${m.video_count} video`).join('\n\n') : 'To‘liq yuklangan kino topilmadi.';
+    const rows = [];
+    const nav = [];
+    if (page > 0) nav.push(Markup.button.callback('⬅️ Oldingi', `stats:complete:${page-1}`));
+    if ((page+1)*15 < total) nav.push(Markup.button.callback('Keyingi ➡️', `stats:complete:${page+1}`));
+    if (nav.length) rows.push(nav);
+    rows.push([Markup.button.callback('⬅️ Umumiy statistika', 'admin:stats')]);
+    const message = `📋 <b>TO‘LIQ YUKLANGAN KINOLAR</b>\nJami: ${total} ta · ${page+1}/${pages}-sahifa\nMezon: o‘zbekcha 720p + o‘zbekcha 480p/360p + kamida 2 til.\n\n${lines}`;
+    if (ctx.callbackQuery) { await ctx.answerCbQuery(); return ctx.editMessageText(message, { parse_mode: 'HTML', ...keyboard(rows) }); }
+    return ctx.reply(message, { parse_mode: 'HTML', ...keyboard(rows) });
+  }
+
+  async function showActivity(ctx) {
+    if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
+    const a = await adminStatsRepository.getActivity();
+    const fmt = rows => rows.length ? rows.map(x => `${date(x.day).split(' ')[0]} — ${x.deliveries ?? x.new_users ?? x.searches} ${x.deliveries !== undefined ? 'video' : x.new_users !== undefined ? 'yangi user' : 'qidiruv'}`).join('\n') : 'Ma’lumot yo‘q.';
+    const message = `📈 <b>FAOLLIK STATISTIKASI</b>\n\n👥 Video olgan userlar:\n24 soat: <b>${a.summary.viewers_24h}</b>\n7 kun: <b>${a.summary.viewers_7d}</b>\n30 kun: <b>${a.summary.viewers_30d}</b>\n\n▶️ Video yuborilishlari (24 soat): <b>${a.summary.deliveries_24h}</b>\n🔎 Qidiruvlar (24 soat): <b>${a.summary.searches_24h}</b> · 7 kun: <b>${a.summary.searches_7d}</b>\n\n<b>Oxirgi 7 kun — video yuborilishlari</b>\n${fmt(a.dailyViews)}\n\n<b>Yangi foydalanuvchilar</b>\n${fmt(a.dailyUsers)}\n\n<b>Qidiruvlar</b>\n${fmt(a.dailySearches)}`;
+    return ctx.reply(message, { parse_mode: 'HTML', ...keyboard([[Markup.button.callback('🔄 Yangilash', 'stats:activity')],[Markup.button.callback('⬅️ Umumiy statistika', 'admin:stats')]]) });
+  }
+
+  bot.hears(/^\/stats\/users(?:@\w+)?(?:\s|$)/i, ctx => showUsers(ctx));
+  bot.hears(/^\/stats\/movies(?:@\w+)?(?:\s|$)/i, ctx => showMovies(ctx));
+  bot.hears(/^\/stats\/activity(?:@\w+)?(?:\s|$)/i, ctx => showActivity(ctx));
+
+  bot.command('stats', ctx => {
+    const suffix = (ctx.message.text || '').replace(/^\/stats(?:@\w+)?/i, '').trim().toLowerCase();
+    if (suffix === '/users' || suffix === 'users') return showUsers(ctx);
+    if (suffix === '/movies' || suffix === 'movies') return showMovies(ctx);
+    if (suffix === '/activity' || suffix === 'activity') return showActivity(ctx);
+    return sendStats(ctx);
+  });
+  bot.action('admin:stats', async ctx => { if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q.', {show_alert:true}); await ctx.answerCbQuery(); return sendStats(ctx); });
+  bot.action(/^stats:users:(\d+):(deliveries|recent|newest)$/, ctx => showUsers(ctx, Number(ctx.match[1]), ctx.match[2]));
+  bot.action(/^stats:user:(\d+)$/, ctx => showUser(ctx, ctx.match[1]));
+  bot.action(/^stats:movies:(\d+):(movie|series|all):(deliveries|rating|newest)$/, ctx => showMovies(ctx, Number(ctx.match[1]), ctx.match[2], ctx.match[3]));
+  bot.action('stats:activity', async ctx => { await ctx.answerCbQuery(); return showActivity(ctx); });
+  bot.action(/^stats:complete:(\d+)$/, ctx => showCompleteUploads(ctx, Number(ctx.match[1])));
+
+  return { sendStats, showUsers, showUser, showMovies, showActivity, showCompleteUploads };
 };
