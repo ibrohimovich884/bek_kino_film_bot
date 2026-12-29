@@ -60,7 +60,34 @@ module.exports = function registerAdminStatsHandlers({ bot, adminStatsRepository
     const u = await adminStatsRepository.getUserDetails(telegramUserId);
     if (!u) return ctx.reply('Foydalanuvchi topilmadi.');
     const text = `👤 <b>FOYDALANUVCHI PROFILI</b>\n\nIsm: ${safe(u.first_name)}\nUsername: ${u.username ? '@'+safe(u.username) : '—'}\nTelegram ID: <code>${u.telegram_user_id}</code>\nBirinchi faollik: ${date(u.first_seen_at)}\nOxirgi faollik: ${date(u.last_seen_at)}\n\n🎬 Video yuborilishlari: <b>${u.deliveries}</b>\n🍿 Noyob kinolar: <b>${u.unique_movies}</b>\n🔎 Qidiruvlar: <b>${u.searches}</b>\n❤️ Sevimlilar: <b>${u.favorites}</b>\n⭐ Reytinglar: <b>${u.ratings}</b>\n👥 Taklif qilgan do‘stlari: <b>${u.invited_friends}</b>\n💎 Pullik obuna: <b>${u.paid_active ? 'Faol' : 'Faol emas'}</b>\nObuna muddati: ${date(u.paid_until)}`;
-    return ctx.reply(text, { parse_mode: 'HTML', ...keyboard([[Markup.button.callback('⬅️ Foydalanuvchilar', 'stats:users:0:deliveries')]]) });
+    return ctx.reply(text, { parse_mode: 'HTML', ...keyboard([
+      [Markup.button.callback('🎬 Ko‘rgan kinolari', 'stats:useractivity:'+telegramUserId+':watched:0')],
+      [Markup.button.callback('🔎 Qidiruv tarixi', 'stats:useractivity:'+telegramUserId+':searches:0')],
+      [Markup.button.callback('❤️ Sevimlilari', 'stats:useractivity:'+telegramUserId+':favorites:0')],
+      [Markup.button.callback('⭐ Baholagan kinolari', 'stats:useractivity:'+telegramUserId+':ratings:0')],
+      [Markup.button.callback('⬅️ Foydalanuvchilar', 'stats:users:0:deliveries')]
+    ]) });
+  }
+
+  async function showUserActivity(ctx, telegramUserId, kind, page = 0) {
+    if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q.', { show_alert: true });
+    const labels = { watched: 'KO‘RGAN KINOLARI', searches: 'QIDIRUV TARIXI', favorites: 'SEVIMLILARI', ratings: 'BAHOLAGAN KINOLARI' };
+    const { items, total } = await adminStatsRepository.getUserActivity(telegramUserId, kind, { limit: pageSize, offset: page*pageSize });
+    const pages = Math.max(1, Math.ceil(total/pageSize));
+    const lines = items.length ? items.map((x,i) => {
+      const number = page*pageSize+i+1;
+      if (kind === 'searches') return `${number}. <b>${safe(x.searched_value)}</b> · ${x.found ? 'topilgan' : 'topilmagan'}\n   🕒 ${date(x.created_at)}`;
+      if (kind === 'ratings') return `${number}. <b>${safe(x.title)}</b> · ⭐ ${x.rating}/5\n   🕒 ${date(x.updated_at)}`;
+      if (kind === 'watched') return `${number}. <b>${safe(x.title)}</b> · ${safe(x.code)}\n   ▶️ ${x.deliveries} yuborilish · ${date(x.last_seen)}`;
+      return `${number}. <b>${safe(x.title)}</b> · ${safe(x.code)}\n   🕒 ${date(x.created_at)}`;
+    }).join('\\n\\n') : 'Ma’lumot yo‘q.';
+    const rows = [];
+    const nav = [];
+    if (page > 0) nav.push(Markup.button.callback('⬅️ Oldingi', `stats:useractivity:${telegramUserId}:${kind}:${page-1}`));
+    if ((page+1)*pageSize < total) nav.push(Markup.button.callback('Keyingi ➡️', `stats:useractivity:${telegramUserId}:${kind}:${page+1}`));
+    if (nav.length) rows.push(nav);
+    rows.push([Markup.button.callback('⬅️ Foydalanuvchi profili', 'stats:user:'+telegramUserId)]);
+    return ctx.editMessageText(`👤 <b>${labels[kind]}</b>\\nJami: ${total} ta · ${page+1}/${pages}-sahifa\\n\\n${lines}`, { parse_mode: 'HTML', ...keyboard(rows) });
   }
 
   async function showMovies(ctx, page = 0, type = 'movie', sort = 'deliveries') {
@@ -126,5 +153,5 @@ module.exports = function registerAdminStatsHandlers({ bot, adminStatsRepository
   bot.action('stats:activity', async ctx => { await ctx.answerCbQuery(); return showActivity(ctx); });
   bot.action(/^stats:complete:(\d+)$/, ctx => showCompleteUploads(ctx, Number(ctx.match[1])));
 
-  return { sendStats, showUsers, showUser, showMovies, showActivity, showCompleteUploads };
+  return { sendStats, showUsers, showUser, showUserActivity, showMovies, showActivity, showCompleteUploads };
 };
