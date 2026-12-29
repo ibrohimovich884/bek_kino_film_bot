@@ -95,6 +95,35 @@ function createAdminStatsRepository(pool) {
     return result.rows[0] || null;
   }
 
+  async function getUserActivity(telegramUserId, kind, { limit = 10, offset = 0 } = {}) {
+    const queries = {
+      watched: `SELECT c.id,c.title,c.code,COUNT(e.id)::int AS deliveries,MAX(e.viewed_at) AS last_seen
+        FROM content_view_events e JOIN contents c ON c.id=e.content_id
+        WHERE e.telegram_user_id=$1 GROUP BY c.id,c.title,c.code
+        ORDER BY MAX(e.viewed_at) DESC LIMIT $2 OFFSET $3`,
+      searches: `SELECT searched_value,found,created_at FROM search_logs
+        WHERE telegram_user_id=$1 ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3`,
+      favorites: `SELECT c.id,c.title,c.code,f.created_at FROM user_favorites f
+        JOIN contents c ON c.id=f.content_id WHERE f.telegram_user_id=$1
+        ORDER BY f.created_at DESC LIMIT $2 OFFSET $3`,
+      ratings: `SELECT c.id,c.title,c.code,r.rating,r.updated_at FROM content_ratings r
+        JOIN contents c ON c.id=r.content_id WHERE r.telegram_user_id=$1
+        ORDER BY r.updated_at DESC LIMIT $2 OFFSET $3`
+    };
+    const countQueries = {
+      watched: 'SELECT COUNT(DISTINCT content_id)::int AS total FROM content_view_events WHERE telegram_user_id=$1',
+      searches: 'SELECT COUNT(*)::int AS total FROM search_logs WHERE telegram_user_id=$1',
+      favorites: 'SELECT COUNT(*)::int AS total FROM user_favorites WHERE telegram_user_id=$1',
+      ratings: 'SELECT COUNT(*)::int AS total FROM content_ratings WHERE telegram_user_id=$1'
+    };
+    if (!queries[kind]) throw new Error('Unknown user activity kind');
+    const [items,total] = await Promise.all([
+      pool.query(queries[kind], [telegramUserId, Number(limit), Number(offset)]),
+      pool.query(countQueries[kind], [telegramUserId])
+    ]);
+    return { items: items.rows, total: total.rows[0].total };
+  }
+
   async function listMovies({ limit = 10, offset = 0, type = 'movie', sort = 'deliveries', search = '' } = {}) {
     const orderBy = sort === 'rating' ? 'average_rating DESC NULLS LAST,deliveries DESC' :
       sort === 'newest' ? 'c.id DESC' : 'deliveries DESC,viewers DESC,c.title';
@@ -104,8 +133,9 @@ function createAdminStatsRepository(pool) {
           SELECT content_id,COUNT(DISTINCT telegram_user_id)::int AS viewers,COUNT(*)::int AS deliveries
           FROM content_view_events GROUP BY content_id
         ), rating_counts AS (
-          SELECT content_id,ROUND(AVG(rating)::numeric,1) AS average_rating,
-                 COUNT(DISTINCT telegram_user_id)::int AS rating_count
+          SELECT content_id,
+                 CASE WHEN COUNT(DISTINCT telegram_user_id)>=10 THEN ROUND(AVG(rating)::numeric,1) ELSE NULL END AS average_rating,
+                 CASE WHEN COUNT(DISTINCT telegram_user_id)>=10 THEN COUNT(DISTINCT telegram_user_id)::int ELSE 0 END AS rating_count
           FROM content_ratings GROUP BY content_id
         )
         SELECT c.id,c.title,c.code,c.type,
@@ -198,7 +228,7 @@ function createAdminStatsRepository(pool) {
     return { summary: summary.rows[0], dailyViews: dailyViews.rows, dailyUsers: dailyUsers.rows, dailySearches: dailySearches.rows };
   }
 
-  return { getOverview, listUsers, getUserDetails, listMovies, listCompleteMovies, getActivity };
+  return { getOverview, listUsers, getUserDetails, getUserActivity, listMovies, listCompleteMovies, getActivity };
 }
 
 module.exports = { createAdminStatsRepository };
