@@ -22,6 +22,7 @@ module.exports = function registerAdminStatsHandlers({ bot, adminStatsRepository
         [Markup.button.callback('👥 Foydalanuvchilar', 'stats:users:0:deliveries')],
         [Markup.button.callback('🎬 Kinolar', 'stats:movies:0:movie:deliveries')],
         [Markup.button.callback('📈 Faollik', 'stats:activity')],
+        [Markup.button.callback('🔎 Qidiruvlar tarixi', 'stats:searches')],
         [Markup.button.callback('📋 To‘liq yuklangan kinolar', 'stats:complete:0')],
         [Markup.button.callback('🔄 Yangilash', 'admin:stats')],
         [Markup.button.callback('⬅️ Admin menyusi', 'admin:commands')]
@@ -122,7 +123,7 @@ module.exports = function registerAdminStatsHandlers({ bot, adminStatsRepository
     if ((page+1)*15 < total) nav.push(Markup.button.callback('Keyingi ➡️', `stats:complete:${page+1}`));
     if (nav.length) rows.push(nav);
     rows.push([Markup.button.callback('⬅️ Umumiy statistika', 'admin:stats')]);
-    const message = `📋 <b>TO‘LIQ YUKLANGAN KINOLAR</b>\nJami: ${total} ta · ${page+1}/${pages}-sahifa\nMezon: o‘zbekcha 720p + o‘zbekcha 480p/360p + kamida 2 til.\n\n${lines}`;
+    const message = `📋 <b>TO‘LIQ YUKLANGAN KINOLAR</b>\nJami: ${total} ta · ${page+1}/${pages}-sahifa\nMezon: o‘zbekcha 1080p + 720p + 480p + 360p (to‘rttalasi ham shart).\n\n${lines}`;
     if (ctx.callbackQuery) { await ctx.answerCbQuery(); return ctx.editMessageText(message, { parse_mode: 'HTML', ...keyboard(rows) }); }
     return ctx.reply(message, { parse_mode: 'HTML', ...keyboard(rows) });
   }
@@ -135,15 +136,74 @@ module.exports = function registerAdminStatsHandlers({ bot, adminStatsRepository
     return ctx.reply(message, { parse_mode: 'HTML', ...keyboard([[Markup.button.callback('🔄 Yangilash', 'stats:activity')],[Markup.button.callback('⬅️ Umumiy statistika', 'admin:stats')]]) });
   }
 
+  async function showSearchStats(ctx) {
+    if (!isAdmin(ctx)) return ctx.reply('Ruxsat yo‘q.');
+    const s = await adminStatsRepository.getSearchSummary();
+    const message = `🔎 <b>QIDIRUVLAR STATISTIKASI</b>
+
+📅 Bugun: <b>${s.today}</b>
+🗓 Joriy hafta: <b>${s.week}</b>
+📆 Joriy oy: <b>${s.month}</b>
+🌐 Umumiy: <b>${s.total}</b>
+
+✅ Topilgan: <b>${s.found}</b>
+❌ Topilmagan: <b>${s.not_found}</b>
+
+Tarixni ko‘rish va nusxalash uchun davrni tanlang.`;
+    const rows = [
+      [Markup.button.callback('📅 Bugungi tarix', 'stats:searches:today:0')],
+      [Markup.button.callback('🗓 Haftalik tarix', 'stats:searches:week:0')],
+      [Markup.button.callback('📆 Oylik tarix', 'stats:searches:month:0')],
+      [Markup.button.callback('🌐 Barcha tarix', 'stats:searches:all:0')],
+      [Markup.button.callback('🔄 Yangilash', 'stats:searches')],
+      [Markup.button.callback('⬅️ Umumiy statistika', 'admin:stats')]
+    ];
+    if (ctx.callbackQuery) {
+      await ctx.answerCbQuery();
+      return ctx.editMessageText(message, { parse_mode: 'HTML', ...keyboard(rows) });
+    }
+    return ctx.reply(message, { parse_mode: 'HTML', ...keyboard(rows) });
+  }
+
+  async function showSearchHistory(ctx, period = 'all', page = 0) {
+    if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q.', { show_alert: true });
+    const labels = { today: 'BUGUNGI', week: 'HAFTALIK', month: 'OYLIK', all: 'UMUMIY' };
+    const { items, total } = await adminStatsRepository.getSearchHistory(period, { limit: 15, offset: page * 15 });
+    const pages = Math.max(1, Math.ceil(total / 15));
+    const lines = items.length ? items.map((x, i) => {
+      const value = String(x.searched_value ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, 180);
+      return `${page * 15 + i + 1}. [${x.found ? 'TOPILDI' : 'TOPILMADI'}] ${value} | ${date(x.created_at)} | ID: ${x.telegram_user_id}`;
+    }).join('\n') : 'Qidiruv tarixi topilmadi.';
+    const rows = [];
+    const nav = [];
+    if (page > 0) nav.push(Markup.button.callback('⬅️ Oldingi', `stats:searches:${period}:${page - 1}`));
+    if ((page + 1) * 15 < total) nav.push(Markup.button.callback('Keyingi ➡️', `stats:searches:${period}:${page + 1}`));
+    if (nav.length) rows.push(nav);
+    rows.push([Markup.button.callback('⬅️ Qidiruvlar statistikasi', 'stats:searches')]);
+    const message = `🔎 <b>${labels[period]} QIDIRUV TARIXI</b>
+Jami: ${total} ta · ${page + 1}/${pages}-sahifa
+
+<pre>${safe(lines)}</pre>
+
+Matnni nusxalash uchun yuqoridagi blokni bosib turing.`;
+    if (ctx.callbackQuery) {
+      await ctx.answerCbQuery();
+      return ctx.editMessageText(message, { parse_mode: 'HTML', ...keyboard(rows) });
+    }
+    return ctx.reply(message, { parse_mode: 'HTML', ...keyboard(rows) });
+  }
+
   bot.hears(/^\/stats\/users(?:@\w+)?(?:\s|$)/i, ctx => showUsers(ctx));
   bot.hears(/^\/stats\/movies(?:@\w+)?(?:\s|$)/i, ctx => showMovies(ctx));
   bot.hears(/^\/stats\/activity(?:@\w+)?(?:\s|$)/i, ctx => showActivity(ctx));
+  bot.hears(/^\/stats\/searches(?:@\w+)?(?:\s|$)/i, ctx => showSearchStats(ctx));
 
   bot.command('stats', ctx => {
     const suffix = (ctx.message.text || '').replace(/^\/stats(?:@\w+)?/i, '').trim().toLowerCase();
     if (suffix === '/users' || suffix === 'users') return showUsers(ctx);
     if (suffix === '/movies' || suffix === 'movies') return showMovies(ctx);
     if (suffix === '/activity' || suffix === 'activity') return showActivity(ctx);
+    if (suffix === '/searches' || suffix === 'searches') return showSearchStats(ctx);
     return sendStats(ctx);
   });
   bot.action('admin:stats', async ctx => { if (!isAdmin(ctx)) return ctx.answerCbQuery('Ruxsat yo‘q.', {show_alert:true}); await ctx.answerCbQuery(); return sendStats(ctx); });
@@ -155,7 +215,9 @@ module.exports = function registerAdminStatsHandlers({ bot, adminStatsRepository
   });
   bot.action(/^stats:movies:(\d+):(movie|series|all):(deliveries|rating|newest)$/, ctx => showMovies(ctx, Number(ctx.match[1]), ctx.match[2], ctx.match[3]));
   bot.action('stats:activity', async ctx => { await ctx.answerCbQuery(); return showActivity(ctx); });
+  bot.action('stats:searches', ctx => showSearchStats(ctx));
+  bot.action(/^stats:searches:(today|week|month|all):(\d+)$/, ctx => showSearchHistory(ctx, ctx.match[1], Number(ctx.match[2])));
   bot.action(/^stats:complete:(\d+)$/, ctx => showCompleteUploads(ctx, Number(ctx.match[1])));
 
-  return { sendStats, showUsers, showUser, showUserActivity, showMovies, showActivity, showCompleteUploads };
+  return { sendStats, showUsers, showUser, showUserActivity, showMovies, showActivity, showSearchStats, showSearchHistory, showCompleteUploads };
 };

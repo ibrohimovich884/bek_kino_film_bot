@@ -83,3 +83,48 @@ test('activity query returns recent delivery, new-user and search series', async
   assert.equal(result.dailyUsers[0].new_users, 1);
   assert.equal(result.dailySearches[0].searches, 4);
 });
+
+
+test('search summary and period history use existing search_logs with Tashkent calendar boundaries', async () => {
+  const pool = createPoolStub([
+    { rows: [{ total: 40, today: 5, week: 12, month: 27, found: 31, not_found: 9 }] },
+    { rows: [{ id: 4, searched_value: 'film', found: true }] },
+    { rows: [{ total: 12 }] }
+  ]);
+  const repo = createAdminStatsRepository(pool);
+  const summary = await repo.getSearchSummary();
+  const history = await repo.getSearchHistory('week', { limit: 15, offset: 15 });
+
+  assert.equal(summary.total, 40);
+  assert.equal(summary.today, 5);
+  assert.equal(summary.not_found, 9);
+  assert.equal(history.total, 12);
+  assert.equal(history.items[0].searched_value, 'film');
+  assert.deepEqual(pool.calls[1].params, ['week', 15, 15]);
+  assert.deepEqual(pool.calls[2].params, ['week']);
+  assert.match(pool.calls[1].sql, /date_trunc\('week', NOW\(\) AT TIME ZONE 'Asia\/Tashkent'\)/);
+});
+
+test('search history rejects unsupported period values', async () => {
+  const repo = createAdminStatsRepository(createPoolStub());
+  await assert.rejects(() => repo.getSearchHistory('year'), /Unknown search period/);
+});
+
+
+test('complete movies require all four available Uzbek qualities on every movie unit', async () => {
+  const pool = createPoolStub([
+    { rows: [{ id: 1, title: 'Film', code: '12345678', unit_count: 1, video_count: 4 }] },
+    { rows: [{ total: 1 }] }
+  ]);
+  const repo = createAdminStatsRepository(pool);
+  const result = await repo.listCompleteMovies(15, 0);
+
+  assert.equal(result.total, 1);
+  assert.equal(result.items[0].video_count, 4);
+  const sql = pool.calls.map(call => call.sql).join('\\n');
+  for (const quality of ['1080p', '720p', '480p', '360p']) {
+    assert.match(sql, new RegExp(`LOWER\\(BTRIM\\(m\\.quality\\)\\)='${quality}'`));
+  }
+  assert.match(sql, /LOWER\(BTRIM\(m\.language\)\)='uzbek'/);
+  assert.doesNotMatch(sql, /language_count|has_economical/);
+});

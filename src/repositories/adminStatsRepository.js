@@ -31,16 +31,17 @@ function createAdminStatsRepository(pool) {
     const complete = await pool.query(`
       WITH unit_flags AS (
         SELECT u.id,u.content_id,
-          BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='720p') AS has_uzbek_720,
-          BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality)) IN ('480p','360p')) AS has_economical,
-          COUNT(DISTINCT LOWER(BTRIM(m.language))) FILTER (WHERE m.status='available' AND NULLIF(BTRIM(m.language),'') IS NOT NULL) AS language_count
+          BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='1080p') AS has_uzbek_1080,
+            BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='720p') AS has_uzbek_720,
+            BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='480p') AS has_uzbek_480,
+            BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='360p') AS has_uzbek_360
         FROM content_units u
         LEFT JOIN media_variants m ON m.content_unit_id=u.id
         WHERE u.unit_type IN ('movie_main','movie_part')
         GROUP BY u.id,u.content_id
       ), movie_flags AS (
-        SELECT c.id,BOOL_AND(COALESCE(f.has_uzbek_720,FALSE)
-          AND COALESCE(f.has_economical,FALSE) AND COALESCE(f.language_count,0)>=2) AS complete
+        SELECT c.id,BOOL_AND(COALESCE(f.has_uzbek_1080,FALSE) AND COALESCE(f.has_uzbek_720,FALSE)
+          AND COALESCE(f.has_uzbek_480,FALSE) AND COALESCE(f.has_uzbek_360,FALSE)) AS complete
         FROM contents c JOIN unit_flags f ON f.content_id=c.id
         WHERE c.type='movie' AND c.status='active'
         GROUP BY c.id
@@ -165,16 +166,17 @@ function createAdminStatsRepository(pool) {
       pool.query(`
         WITH unit_flags AS (
           SELECT u.id,u.content_id,
+            BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='1080p') AS has_uzbek_1080,
             BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='720p') AS has_uzbek_720,
-            BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality)) IN ('480p','360p')) AS has_economical,
-            COUNT(DISTINCT LOWER(BTRIM(m.language))) FILTER (WHERE m.status='available' AND NULLIF(BTRIM(m.language),'') IS NOT NULL) AS language_count
+            BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='480p') AS has_uzbek_480,
+            BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='360p') AS has_uzbek_360
           FROM content_units u LEFT JOIN media_variants m ON m.content_unit_id=u.id
           WHERE u.unit_type IN ('movie_main','movie_part')
           GROUP BY u.id,u.content_id
         ), movie_flags AS (
           SELECT c.id,c.title,c.code,
-            BOOL_AND(COALESCE(f.has_uzbek_720,FALSE) AND COALESCE(f.has_economical,FALSE)
-              AND COALESCE(f.language_count,0)>=2) AS complete,
+            BOOL_AND(COALESCE(f.has_uzbek_1080,FALSE) AND COALESCE(f.has_uzbek_720,FALSE)
+              AND COALESCE(f.has_uzbek_480,FALSE) AND COALESCE(f.has_uzbek_360,FALSE)) AS complete,
             COUNT(f.id)::int AS unit_count
           FROM contents c JOIN unit_flags f ON f.content_id=c.id
           WHERE c.type='movie' AND c.status='active'
@@ -188,14 +190,15 @@ function createAdminStatsRepository(pool) {
       pool.query(`
         WITH unit_flags AS (
           SELECT u.id,u.content_id,
+            BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='1080p') AS has_uzbek_1080,
             BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='720p') AS has_uzbek_720,
-            BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality)) IN ('480p','360p')) AS has_economical,
-            COUNT(DISTINCT LOWER(BTRIM(m.language))) FILTER (WHERE m.status='available' AND NULLIF(BTRIM(m.language),'') IS NOT NULL) AS language_count
+            BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='480p') AS has_uzbek_480,
+            BOOL_OR(m.status='available' AND LOWER(BTRIM(m.language))='uzbek' AND LOWER(BTRIM(m.quality))='360p') AS has_uzbek_360
           FROM content_units u LEFT JOIN media_variants m ON m.content_unit_id=u.id
           WHERE u.unit_type IN ('movie_main','movie_part') GROUP BY u.id,u.content_id
         ), movie_flags AS (
-          SELECT c.id,BOOL_AND(COALESCE(f.has_uzbek_720,FALSE) AND COALESCE(f.has_economical,FALSE)
-            AND COALESCE(f.language_count,0)>=2) AS complete
+          SELECT c.id,BOOL_AND(COALESCE(f.has_uzbek_1080,FALSE) AND COALESCE(f.has_uzbek_720,FALSE)
+              AND COALESCE(f.has_uzbek_480,FALSE) AND COALESCE(f.has_uzbek_360,FALSE)) AS complete
           FROM contents c JOIN unit_flags f ON f.content_id=c.id
           WHERE c.type='movie' AND c.status='active' GROUP BY c.id
         ) SELECT COUNT(*)::int AS total FROM movie_flags WHERE complete=TRUE
@@ -228,7 +231,40 @@ function createAdminStatsRepository(pool) {
     return { summary: summary.rows[0], dailyViews: dailyViews.rows, dailyUsers: dailyUsers.rows, dailySearches: dailySearches.rows };
   }
 
-  return { getOverview, listUsers, getUserDetails, getUserActivity, listMovies, listCompleteMovies, getActivity };
+
+  async function getSearchSummary() {
+    const result = await pool.query(`
+      SELECT
+        COUNT(*)::int AS total,
+        COUNT(*) FILTER (WHERE created_at >= date_trunc('day', NOW() AT TIME ZONE 'Asia/Tashkent') AT TIME ZONE 'Asia/Tashkent')::int AS today,
+        COUNT(*) FILTER (WHERE created_at >= date_trunc('week', NOW() AT TIME ZONE 'Asia/Tashkent') AT TIME ZONE 'Asia/Tashkent')::int AS week,
+        COUNT(*) FILTER (WHERE created_at >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Tashkent') AT TIME ZONE 'Asia/Tashkent')::int AS month,
+        COUNT(*) FILTER (WHERE found=TRUE)::int AS found,
+        COUNT(*) FILTER (WHERE found=FALSE)::int AS not_found
+      FROM search_logs
+    `);
+    return result.rows[0];
+  }
+
+  async function getSearchHistory(period = 'all', { limit = 15, offset = 0 } = {}) {
+    const allowedPeriods = ['today', 'week', 'month', 'all'];
+    if (!allowedPeriods.includes(period)) throw new Error('Unknown search period');
+    const where = `
+      ($1='all'
+        OR ($1='today' AND created_at >= date_trunc('day', NOW() AT TIME ZONE 'Asia/Tashkent') AT TIME ZONE 'Asia/Tashkent')
+        OR ($1='week' AND created_at >= date_trunc('week', NOW() AT TIME ZONE 'Asia/Tashkent') AT TIME ZONE 'Asia/Tashkent')
+        OR ($1='month' AND created_at >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Tashkent') AT TIME ZONE 'Asia/Tashkent'))
+    `;
+    const [items, total] = await Promise.all([
+      pool.query(`SELECT id,telegram_user_id,searched_value,found,created_at
+        FROM search_logs WHERE ${where}
+        ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3`, [period, Number(limit), Number(offset)]),
+      pool.query(`SELECT COUNT(*)::int AS total FROM search_logs WHERE ${where}`, [period])
+    ]);
+    return { items: items.rows, total: total.rows[0].total };
+  }
+
+  return { getOverview, listUsers, getUserDetails, getUserActivity, listMovies, listCompleteMovies, getActivity, getSearchSummary, getSearchHistory };
 }
 
 module.exports = { createAdminStatsRepository };
