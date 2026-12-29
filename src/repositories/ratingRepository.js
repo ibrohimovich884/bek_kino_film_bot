@@ -1,7 +1,7 @@
 function createRatingRepository(pool) {
   async function getSummary(contentId) {
     const result = await pool.query(
-      'SELECT ROUND(AVG(rating)::numeric,1) AS average,COUNT(*)::int AS count FROM content_ratings WHERE content_id=$1',
+      'SELECT CASE WHEN COUNT(DISTINCT telegram_user_id)>=10 THEN ROUND(AVG(rating)::numeric,1) ELSE NULL END AS average,COUNT(DISTINCT telegram_user_id)::int AS count FROM content_ratings WHERE content_id=$1',
       [contentId]
     );
     return result.rows[0];
@@ -17,8 +17,9 @@ function createRatingRepository(pool) {
 
   async function getPromptDetails(contentId, telegramUserId) {
     const result = await pool.query(
-      `SELECT c.title,ROUND(AVG(r.rating)::numeric,1) AS average,
-         COUNT(r.rating)::int AS count,
+      `SELECT c.title,
+         CASE WHEN COUNT(DISTINCT r.telegram_user_id)>=10 THEN ROUND(AVG(r.rating)::numeric,1) ELSE NULL END AS average,
+         CASE WHEN COUNT(DISTINCT r.telegram_user_id)>=10 THEN COUNT(DISTINCT r.telegram_user_id)::int ELSE 0 END AS count,
          MAX(r.rating) FILTER (WHERE r.telegram_user_id=$2) AS my_rating
        FROM contents c
        LEFT JOIN content_ratings r ON r.content_id=c.id
